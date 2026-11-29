@@ -35,4 +35,16 @@ class YakuPictureTest {
         }
         rule.onRoot().captureRoboImage("build/shots/30-rinshan.png")
     }
+
+    @Test fun rinshanSteps() {
+        rule.setContent {
+            AppTheme {
+                androidx.compose.foundation.layout.Column(Modifier.width(411.dp).background(Palette.Felt).padding(10.dp)) {
+                    androidx.compose.material3.Text("Tsumo Rinshan Kaihou, step by step", color = Palette.Ink, fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp))
+                    RinshanSteps(labels = true, tile = 24.dp)
+                }
+            }
+        }
+        rule.onRoot().captureRoboImage("build/shots/31-rinshan-steps.png")
+    }
 }

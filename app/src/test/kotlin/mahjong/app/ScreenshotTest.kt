@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -45,6 +46,13 @@ class ScreenshotTest {
         shot("03b-yaku-list")
         rule.runOnUiThread { vm.openScoring() }
         shot("20-scoring")
+        rule.runOnUiThread { vm.screen = Screen.QUIZ }
+        for ((chip, name) in listOf("Winning tile" to "32-quiz-wait", "Name the yaku" to "33-quiz-yaku", "Best discard" to "34-quiz-discard")) {
+            rule.onNodeWithText(chip).performClick()
+            shot(name)
+            rule.onAllNodesWithTag("option")[0].performClick()
+            shot(name + "-answered")
+        }
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }
         shot("24-deal-tip")
         rule.runOnUiThread { vm.dealTip = null; vm.setDealTipsPref(false) }

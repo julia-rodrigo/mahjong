@@ -239,6 +239,7 @@ private fun YakuRow(vm: GameViewModel, y: Yaku) {
         Text(y.desc, color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp)
         if (e != null) {
             if (open) {
+                if (y == Yaku.RINSHAN) RinshanSteps(vm.labels, 21.dp)
                 ExampleCard(e, vm.labels, 21.dp, details = true, modifier = Modifier.padding(top = 6.dp))
             } else {
                 Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {

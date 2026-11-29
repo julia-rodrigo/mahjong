@@ -358,7 +358,7 @@ object Coach {
                     summary.append("Why throw the $rName before a far-off number tile like ${Tiles.name(numberAlt.tile)}? ")
                     summary.append("A lone honor can only ever be helped by another copy of itself (${unseen[rec.tile]} left), and it can never be part of a sequence. ")
                     summary.append("${Tiles.name(numberAlt.tile)} can be joined by $aReach unseen tiles, so keeping it gives you more ways to improve.")
-                    if (Analysis.isValueTile(st, p, rec.tile)) summary.append(" (The $rName is a value tile for you, which is why it was kept until now.)")
+                    if (Analysis.isValueTile(st, p, rec.tile)) summary.append(" (The $rName is a value tile for you, so a triplet of it would be a yaku. That is a reason to hold it for a turn or two, but alone it rarely pays off.)")
                 }
                 Tiles.isTerminal(rec.tile) && numberAlt != null && !Tiles.isTerminal(numberAlt.tile) -> {
                     val (aReach, _) = reach(numberAlt.tile, unseen)

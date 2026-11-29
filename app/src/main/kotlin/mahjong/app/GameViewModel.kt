@@ -42,7 +42,7 @@ enum class TutorLevel(val title: String, val blurb: String) {
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)

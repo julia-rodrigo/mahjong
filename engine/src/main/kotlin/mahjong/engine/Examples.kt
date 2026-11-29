@@ -186,6 +186,9 @@ object Examples {
             how = "A non-dealer completes their hand with their very first draw, before anyone has called.", focus = Yaku.CHIIHOU),
     )
 
+    /** Every example hand, for quizzes. */
+    val everything: List<ExampleHand> get() = all + more
+
     /** An example hand for each yaku: one made for it, or else one that contains it. */
     fun forYaku(y: Yaku): ExampleHand? =
         (all + more).firstOrNull { it.focus == y } ?: (all + more).firstOrNull { e -> e.score()?.yaku?.any { it.yaku == y } == true }

@@ -48,6 +48,7 @@ fun App(vm: GameViewModel) {
                     Screen.SCORING -> ScoringScreen(vm)
                     Screen.REPLAY -> ReplayScreen(vm)
                     Screen.COLLECTION -> CollectionScreen(vm)
+                    Screen.QUIZ -> QuizScreen(vm)
                 }
                 if (vm.splashTip != null) SplashScreen(vm)
             }
@@ -60,6 +61,7 @@ fun App(vm: GameViewModel) {
             Screen.SCORING -> vm.screen = vm.scoringFrom
             Screen.REPLAY -> vm.screen = Screen.GAME
             Screen.COLLECTION -> vm.screen = vm.collectionFrom
+            Screen.QUIZ -> vm.screen = Screen.HOME
             else -> vm.screen = Screen.HOME
         }
     }
@@ -174,6 +176,10 @@ fun HomeScreen(vm: GameViewModel) {
             OutlinedButton(onClick = vm::openGlossary, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(12.dp)) {
                 Text("Words & yaku", fontSize = 15.sp, color = Palette.Ink)
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = { vm.screen = Screen.QUIZ }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Text("Quick quiz: winning tile, yaku, best discard", fontSize = 15.sp, color = Palette.Ink)
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = vm::openScoring, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
