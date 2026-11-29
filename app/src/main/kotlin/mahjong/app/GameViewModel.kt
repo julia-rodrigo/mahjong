@@ -182,6 +182,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The table's animator, set by the game screen. */
     var animator: TableAnimator? = null
 
+    /** After riichi, discard each drawn tile automatically instead of waiting for a tap. Off by default. */
+    var autoRiichiDiscard by mutableStateOf(prefs.getBoolean("autoRiichiDiscard", false))
+        private set
+    fun setAutoRiichiDiscardPref(v: Boolean) { autoRiichiDiscard = v; prefs.edit().putBoolean("autoRiichiDiscard", v).apply(); if (v) runAi() }
+
     /** The tutor panel is folded into a one-line hint bar so the table has room. */
     var tutorCollapsed by mutableStateOf(prefs.getBoolean("tutorCollapsed", false))
         private set
@@ -354,7 +359,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val acts = g.legalActions(HUMAN)
         val wanted: Action = if (riichiMode) Action.Riichi(tile) else Action.Discard(tile)
         if (wanted !in acts) return
-        if (selectedTile == tile) humanAct(wanted) else selectedTile = tile
+        // In riichi the drawn tile is the only possible discard, so one tap is enough.
+        val locked = g.state.players[HUMAN].riichi && acts.count { it is Action.Discard } == 1
+        if (selectedTile == tile || locked) humanAct(wanted) else selectedTile = tile
     }
 
     fun nextHand() {
@@ -401,7 +408,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val p = actors.first()
                 if (p == HUMAN) {
                     val acts = g.legalActions(HUMAN)
-                    val forced = st.players[HUMAN].riichi && acts.size == 1
+                    val forced = autoRiichiDiscard && st.players[HUMAN].riichi && acts.size == 1
                     if (!forced && !autoPlay) break
                     delay(if (forced) aiDelay else aiDelay * 2)
                     if (!forced && (!autoPlay || HUMAN !in g.actors())) continue

@@ -110,6 +110,13 @@ fun SettingsBlock(vm: GameViewModel) {
         }
         Switch(vm.dealTips, vm::setDealTipsPref)
     }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Discard automatically after riichi", color = Palette.Ink, fontSize = 15.sp)
+            Text("Off: after riichi you tap each drawn tile yourself (one tap), and decide on tsumo and kan. On: the game discards for you.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.autoRiichiDiscard, vm::setAutoRiichiDiscardPref)
+    }
     SectionLabel("TUTOR")
     Choice(TutorLevel.entries.map { it to it.title }, vm.tutorLevel, vm::setTutorPref)
     Text(vm.tutorLevel.blurb, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))

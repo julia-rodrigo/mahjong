@@ -321,6 +321,7 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
     ) {
         if (buttons.isEmpty() && !canRiichi && !needHint) {
             val text = when {
+                acts.isNotEmpty() && g.state.players[HUMAN].riichi -> "In riichi: tap your drawn tile once to discard it"
                 acts.isNotEmpty() -> "Tap a tile in your hand to select it, tap again to discard"
                 g.state.phase == Phase.HAND_END || g.state.phase == Phase.GAME_END -> ""
                 else -> "Waiting for the other players…"

@@ -49,7 +49,9 @@ class ScreenshotTest {
         val taken = HashSet<String>()
         fun once(name: String) { if (taken.add(name)) shot(name) }
         var steps = 0
+        var humanRiichi = false
         while (steps++ < 20000) {
+            if (vm.game!!.state.players[HUMAN].riichi && vm.game!!.state.phase == Phase.DISCARD) humanRiichi = true
             rule.waitForIdle()
             val g = vm.game!!
             val st = g.state
@@ -80,6 +82,7 @@ class ScreenshotTest {
             var waits = 0
             while (vm.coach == null && waits++ < 200) { Thread.sleep(5); rule.waitForIdle() }
             val rec = adv.recommended!!
+            if (st.phase == Phase.DISCARD && st.players[HUMAN].riichi && taken.add("riichi-waits-for-me")) shot("29-riichi-tap")
             when {
                 st.phase == Phase.RESPOND -> once("05-call")
                 rec is Action.Riichi -> once("06-riichi")
@@ -112,6 +115,8 @@ class ScreenshotTest {
         }
         val g = vm.game!!
         assertEquals("steps=$steps turn=${g.state.turn} actors=${g.actors()} acts=${g.legalActions(HUMAN)} rec=${vm.advice()?.recommended} hand=${g.state.handName} wall=${g.state.wall.size}", Phase.GAME_END, g.state.phase)
+        // after riichi the game waited for the player to discard (auto-discard is off by default)
+        if (humanRiichi) assertTrue("game should wait for the player after riichi", taken.contains("riichi-waits-for-me"))
         // every win was saved
         val wins = vm.winStore.items.size
         assertTrue("wins saved: $wins", wins > 0)

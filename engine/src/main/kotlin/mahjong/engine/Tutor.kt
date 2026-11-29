@@ -216,8 +216,9 @@ object Tutor {
                 val opt = discards.firstOrNull { it.tile == choice.tile } ?: discards.first()
                 val folding = Analysis.shouldFold(st, p, discards.first().shanten)
                 if (pl.riichi) {
-                    headline = "Discard the tile you drew (${Tiles.name(choice.tile)})."
-                    reason = "You are in riichi, so your hand is locked: every tile you draw that does not win must be discarded."
+                    headline = "Tap ${Tiles.name(choice.tile)} to discard it."
+                    reason = "You are in riichi, so your hand is locked: every tile you draw that does not win goes straight to your discards. " +
+                        "Keep watching for your winning tiles, ${Tiles.names(game.waits(p).ifEmpty { Shanten.waits(pl.counts().also { it[choice.tile]-- }, pl.melds.size) })}: if one is discarded by anyone, or you draw it, you can win."
                 } else if (folding) {
                     headline = "Play safe: discard ${Tiles.name(choice.tile)}."
                     reason = "Your hand is still ${awayText(discards.first().shanten)}, so you are unlikely to win this hand before the riichi player does. " +

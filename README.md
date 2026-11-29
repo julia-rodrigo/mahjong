@@ -53,6 +53,7 @@ Later versions install over the old one and keep your saved game.
 - After every hand: everyone's tiles revealed, where each player's points went (riichi bets,
   payments, sticks), and a step-by-step replay showing what each player was thinking.
 - A scoring guide with a points calculator.
+- After riichi you discard each drawn tile yourself with one tap (an option lets the game do it).
 - Hints never cover the table: the tutor panel folds into a one-line hint bar ("▲ Hide" /
   "▼ Hints"), notifications appear at the top of the screen, and the end-of-hand screen has a
   "Table" button to study the final board.
