@@ -55,8 +55,9 @@ Later versions install over the old one and keep your saved game.
 - A scoring guide with a points calculator.
 - After riichi you discard each drawn tile yourself with one tap (an option lets the game do it).
 - Hints never cover the table: the tutor panel folds into a one-line hint bar ("▲ Hide" /
-  "▼ Hints"), notifications appear at the top of the screen, and the end-of-hand screen has a
-  "Table" button to study the final board.
+  "▼ Hints"); riichi/call notices and the dealing yaku card appear in the hint area; and the
+  end-of-hand screen has a "Table" button to study the final board.
+- The game pauses while a notice or yaku card is showing, until you tap Continue (switchable).
 - A winning hands collection: every hand anyone wins is saved with its tiles, yaku and points,
   named after its yaku, and can be filtered by category (Riichi, won by tsumo, open hand, ...).
 - Settings for opponent speed and for how long you get to decide on chi/pon/kan (no limit by

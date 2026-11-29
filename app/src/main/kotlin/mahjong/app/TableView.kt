@@ -268,7 +268,6 @@ class TableAnimator {
     var flight by mutableStateOf<Flight?>(null)
     val progress = Animatable(0f)
     val callouts = mutableStateListOf<Callout>()
-    var banner by mutableStateOf<Banner?>(null)
     var endShown by mutableStateOf(true)
     var nextId = 0L
     /** Number of flights started, for tests. */
@@ -374,38 +373,12 @@ class TableAnimator {
                     toRoot(src.at.box)
                 }
                 myDiscardFrom = null
-                if (e.riichi) {
-                    callout(e.p, "Riichi!", Palette.Warn)
-                    if (e.p != HUMAN) {
-                        val r = mahjong.engine.Reader.read(game, HUMAN, e.p, PLAYER_NAMES)
-                        val far = runCatching { mahjong.engine.Shanten.shanten(st.players[HUMAN].counts().also { c -> if (st.players[HUMAN].drawn >= 0) c[st.players[HUMAN].drawn]-- }, st.players[HUMAN].melds.size) }.getOrDefault(0)
-                        banner = Banner(
-                            nextId++, e.p, "${PLAYER_NAMES[e.p]} declared RIICHI!",
-                            "Their hand is ready. They will win the moment their tile appears, from the wall or from anyone's discard, including yours. Their hand is now locked, so they cannot change it." +
-                                if (far >= 2) " You are still far from ready: switch to discarding safe tiles." else " You are close to ready yourself, so you may keep going, but prefer safe tiles when two discards are about equal.",
-                            "100% safe against them (they already discarded these):", r.safe, Palette.Bad,
-                        )
-                    }
-                }
+                if (e.riichi) callout(e.p, "Riichi!", Palette.Warn)
                 fly(Flight(e.tile, false, from, toRoot(slot.box), slot.landscape, slot.faceTurn), (300 * speed).toInt())
             }
             is GameEvent.Called -> {
                 val word = when (e.meld) { MeldType.CHI -> "Chi!"; MeldType.PON -> "Pon!"; else -> "Kan!" }
                 callout(e.p, word, Palette.Blue)
-                if (e.p != HUMAN) {
-                    val r = mahjong.engine.Reader.read(game, HUMAN, e.p, PLAYER_NAMES)
-                    val what = when (e.meld) {
-                        MeldType.CHI -> "CHI on ${PLAYER_NAMES[e.from]}'s ${Tiles.name(e.tile)}"
-                        MeldType.PON -> "PON on ${if (e.from == HUMAN) "your" else PLAYER_NAMES[e.from] + "'s"} ${Tiles.name(e.tile)}"
-                        MeldType.OPEN_KAN -> "KAN on ${if (e.from == HUMAN) "your" else PLAYER_NAMES[e.from] + "'s"} ${Tiles.name(e.tile)}"
-                        MeldType.ADDED_KAN -> "a KAN, adding a fourth ${Tiles.name(e.tile)}"
-                        MeldType.CLOSED_KAN -> "a concealed KAN of ${Tiles.name(e.tile)}"
-                    }
-                    val body = (if (e.meld == MeldType.CLOSED_KAN) "A concealed kan keeps their hand closed. A new dora indicator was revealed." else
-                        "The set is laid face up at their edge of the table and their hand is now open. ") + (r.clues.firstOrNull() ?: "")
-                    banner = Banner(nextId++, e.p, "${PLAYER_NAMES[e.p]} called $what", body,
-                        if (r.careful.isNotEmpty()) "Tiles to be careful with:" else "", r.careful, Palette.Blue)
-                }
                 if (e.meld == MeldType.CLOSED_KAN || e.meld == MeldType.ADDED_KAN) { delay((450 * speed).toLong()); return }
                 var meldIdx = 0
                 var kd = -1

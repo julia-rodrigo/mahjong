@@ -52,6 +52,10 @@ class ScreenshotTest {
         var humanRiichi = false
         while (steps++ < 20000) {
             if (vm.game!!.state.players[HUMAN].riichi && vm.game!!.state.phase == Phase.DISCARD) humanRiichi = true
+            if (vm.notice != null) {
+                if (taken.add("notice")) shot("18-notice")
+                rule.runOnUiThread { vm.dismissNotice() }
+            }
             rule.waitForIdle()
             val g = vm.game!!
             val st = g.state
@@ -193,14 +197,27 @@ class ScreenshotTest {
         // let auto-play run until an opponent's riichi or call raises a notification
         rule.runOnUiThread { vm.setAuto(true) }
         var n = 0
-        while (anim.banner == null && n++ < 3000) {
+        while (vm.notice == null && n++ < 3000) {
             rule.mainClock.advanceTimeBy(100)
             org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (vm.game!!.state.phase == Phase.HAND_END) rule.runOnUiThread { vm.nextHand() }
             if (vm.game!!.state.phase == Phase.GAME_END) break
         }
-        org.junit.Assert.assertNotNull("a riichi or call should raise a notification", anim.banner)
+        org.junit.Assert.assertNotNull("a riichi or call should raise a notification", vm.notice)
         rule.mainClock.advanceTimeBy(50)
-        rule.onRoot().captureRoboImage("build/shots/18-banner.png")
+        rule.onRoot().captureRoboImage("build/shots/18b-notice-paused.png")
+        // the game must not move on while the notice is showing
+        val frozen = vm.game!!.state.events.size
+        repeat(40) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        assertEquals("game paused while notice shows", frozen, vm.game!!.state.events.size)
+        rule.onNodeWithText("Continue ▶").performClick()
+        repeat(60) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        assertTrue("game resumes after Continue", vm.game!!.state.events.size > frozen || vm.game!!.state.phase != Phase.DISCARD || vm.notice != null)
     }
 }

@@ -29,6 +29,9 @@ import mahjong.engine.Phase
 import mahjong.engine.Tutor
 import mahjong.engine.Reader
 import mahjong.engine.Tiles
+import mahjong.engine.GameEvent
+import mahjong.engine.MeldType
+import mahjong.engine.Shanten
 import java.io.File
 
 enum class TutorLevel(val title: String, val blurb: String) {
@@ -137,6 +140,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         g.act(p, a)
         if (st.events.size == before && st.phase != Phase.HAND_END) return
         if (st.phase == Phase.HAND_END) saveWins(st)
+        if (p != HUMAN && st.phase != Phase.HAND_END) noticeFor(g, st.events.subList(before, st.events.size).toList())
         val text = Tutor.narrate(st.events.subList(before, st.events.size).toList(), -1, PLAYER_NAMES, st).toMutableList()
         st.result?.let { r ->
             if (r.isDraw) text.add("The wall ran out: a draw. Ready: ${(0 until 4).filter { r.tenpai[it] }.joinToString(", ") { PLAYER_NAMES[it] }.ifEmpty { "nobody" }}.")
@@ -181,6 +185,51 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The table's animator, set by the game screen. */
     var animator: TableAnimator? = null
+
+    /** A notice about an opponent's riichi or call, shown in the hint area. */
+    var notice by mutableStateOf<Banner?>(null)
+    private var noticeId = 0L
+    /** Pause the game while a notice is showing, until the player taps Continue. */
+    var pauseOnNotices by mutableStateOf(prefs.getBoolean("pauseOnNotices", true))
+        private set
+    fun setPauseOnNoticesPref(v: Boolean) { pauseOnNotices = v; prefs.edit().putBoolean("pauseOnNotices", v).apply() }
+    fun dismissNotice() { notice = null }
+
+    /** Raises a notice for an opponent's riichi or called set among [events]. */
+    private fun noticeFor(g: Game, events: List<GameEvent>) {
+        if (tutorLevel == TutorLevel.OFF) return
+        val st = g.state
+        for (e in events) {
+            when {
+                e is GameEvent.Discarded && e.riichi && e.p != HUMAN -> {
+                    val r = Reader.read(g, HUMAN, e.p, PLAYER_NAMES)
+                    val me = st.players[HUMAN]
+                    val far = runCatching { Shanten.shanten(me.counts().also { c -> if (me.drawn >= 0) c[me.drawn]-- }, me.melds.size) }.getOrDefault(0)
+                    notice = Banner(
+                        noticeId++, e.p, "${PLAYER_NAMES[e.p]} declared RIICHI!",
+                        "Their hand is ready. They win as soon as their tile appears, from the wall or from anyone's discard, including yours. Their hand is now locked." +
+                            if (far >= 2) " You are still far from ready: switch to discarding safe tiles." else " You are close to ready too, so you may push on, but prefer safe tiles when two discards are about equal.",
+                        "100% safe against them (they already discarded these):", r.safe, Palette.Bad,
+                    )
+                }
+                e is GameEvent.Called && e.p != HUMAN -> {
+                    val r = Reader.read(g, HUMAN, e.p, PLAYER_NAMES)
+                    fun whose(q: Int) = if (q == HUMAN) "your" else PLAYER_NAMES[q] + "'s"
+                    val what = when (e.meld) {
+                        MeldType.CHI -> "CHI on ${whose(e.from)} ${Tiles.name(e.tile)}"
+                        MeldType.PON -> "PON on ${whose(e.from)} ${Tiles.name(e.tile)}"
+                        MeldType.OPEN_KAN -> "KAN on ${whose(e.from)} ${Tiles.name(e.tile)}"
+                        MeldType.ADDED_KAN -> "a KAN, adding a fourth ${Tiles.name(e.tile)}"
+                        MeldType.CLOSED_KAN -> "a concealed KAN of ${Tiles.name(e.tile)}"
+                    }
+                    val body = (if (e.meld == MeldType.CLOSED_KAN) "A concealed kan keeps their hand closed. A new dora indicator was revealed. "
+                        else "The set is laid face up at their edge of the table and their hand is now open. ") + (r.clues.firstOrNull() ?: "")
+                    notice = Banner(noticeId++, e.p, "${PLAYER_NAMES[e.p]} called $what", body,
+                        if (r.careful.isNotEmpty()) "Tiles to be careful with:" else "", r.careful, Palette.Blue)
+                }
+            }
+        }
+    }
 
     /** After riichi, discard each drawn tile automatically instead of waiting for a tap. Off by default. */
     var autoRiichiDiscard by mutableStateOf(prefs.getBoolean("autoRiichiDiscard", false))
@@ -369,6 +418,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (g.state.phase != Phase.HAND_END) return
         g.nextHand()
         peekTable = false
+        notice = null
         if (g.state.phase != Phase.GAME_END) showDealTip()
         eventMark = 0
         resetTurnUi()
@@ -380,8 +430,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun runAi() {
         loop?.cancel()
         loop = viewModelScope.launch {
-            while (dealTip != null) delay(100)
             while (true) {
+                // Hold the game while a yaku card or a notice is on screen.
+                while (dealTip != null || (notice != null && pauseOnNotices)) delay(100)
                 val g = game ?: break
                 val st = g.state
                 if (st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) break

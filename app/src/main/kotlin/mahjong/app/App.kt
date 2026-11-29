@@ -112,6 +112,13 @@ fun SettingsBlock(vm: GameViewModel) {
     }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
+            Text("Pause on riichi and calls", color = Palette.Ink, fontSize = 15.sp)
+            Text("When an opponent declares riichi or calls a set, the game stops and explains it until you tap Continue.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.pauseOnNotices, vm::setPauseOnNoticesPref)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text("Discard automatically after riichi", color = Palette.Ink, fontSize = 15.sp)
             Text("Off: after riichi you tap each drawn tile yourself (one tap), and decide on tsumo and kan. On: the game discards for you.", color = Palette.InkDim, fontSize = 13.sp)
         }

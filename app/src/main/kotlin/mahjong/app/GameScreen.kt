@@ -88,8 +88,16 @@ fun GameScreen(vm: GameViewModel) {
         anim.geo = geo
         Column(Modifier.fillMaxSize()) {
             key(v) { Header(st, vm.labels, { standings = true }) { menu = true } }
-            if (vm.tutorCollapsed) HintBar(vm, g, v, advice, shown, Modifier)
-            else TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
+            // Notices and yaku cards take the place of the hints, so they never cover the table.
+            val slot = if (vm.tutorCollapsed) Modifier.heightIn(max = 170.dp) else Modifier.weight(1f)
+            val notice = vm.notice
+            val deal = vm.dealTip
+            when {
+                notice != null -> key(notice.id) { NoticePanel(vm, notice, slot) }
+                deal != null -> DealPanel(vm, deal, st.handName, slot)
+                vm.tutorCollapsed -> HintBar(vm, g, v, advice, shown, Modifier)
+                else -> TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
+            }
             key(v) { ActionBar(vm, g, advice, shown) }
             // With the hints folded away, the spare height is shared around the table.
             Box(Modifier.fillMaxWidth().then(if (vm.tutorCollapsed) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
@@ -103,8 +111,7 @@ fun GameScreen(vm: GameViewModel) {
             }
         }
         FlightLayer(anim, vm.labels)
-        anim.banner?.let { b -> key(b.id) { BannerView(b, anim, vm.labels) } }
-        if (vm.dealTip != null) DealTipOverlay(vm, st.handName)
+
         key(v) {
             if (st.phase == Phase.HAND_END && anim.endShown) {
                 if (vm.peekTable) {
@@ -120,22 +127,47 @@ fun GameScreen(vm: GameViewModel) {
     if (standings) StandingsDialog(vm, g) { standings = false }
 }
 
+/** An opponent's riichi or call, shown in the hint area. The game waits for Continue (unless pausing is switched off). */
 @Composable
-private fun BannerView(b: Banner, anim: TableAnimator, labels: Boolean) {
-    LaunchedEffect(b.id) { delay(6000); if (anim.banner?.id == b.id) anim.banner = null }
-    // Shown at the top, over the hint panel, so the table stays visible.
+private fun NoticePanel(vm: GameViewModel, b: Banner, modifier: Modifier) {
+    if (!vm.pauseOnNotices) LaunchedEffect(b.id) { delay(6000); if (vm.notice?.id == b.id) vm.dismissNotice() }
     Column(
-        Modifier.padding(top = 40.dp, start = 8.dp, end = 8.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp)).background(Color(0xF2101C17)).border(2.dp, b.color, RoundedCornerShape(14.dp))
-            .clickable { anim.banner = null }.padding(12.dp),
+        modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel).border(2.dp, b.color, RoundedCornerShape(12.dp)),
     ) {
-        Text(b.title, color = b.color, fontSize = 18.sp, fontWeight = FontWeight.Black)
-        Text(b.body, color = Palette.Ink, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        if (b.tiles.isNotEmpty()) {
-            Text(b.tilesLabel, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState())) { for (t in b.tiles) TileView(t, 24.dp, labels = labels) }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(b.title, color = b.color, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text(b.body, color = Palette.Ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+            if (b.tiles.isNotEmpty()) {
+                Text(b.tilesLabel, color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState())) { for (t in b.tiles) TileView(t, 22.dp, labels = vm.labels) }
+            }
         }
-        Text("Tap to close · details stay in \"Read opponents\"", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (vm.pauseOnNotices) "Game paused · details in \"Read opponents\"" else "Details in \"Read opponents\"",
+                color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Continue ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Gold).clickable { vm.dismissNotice() }.padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+    }
+}
+
+/** The yaku card shown while a hand is dealt, in the hint area. The computer players wait for it. */
+@Composable
+private fun DealPanel(vm: GameViewModel, e: mahjong.engine.ExampleHand, handName: String, modifier: Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
+    ) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp)) {
+            Text("Dealing $handName · a yaku to remember", color = Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+            ExampleCard(e, vm.labels, 20.dp, details = false)
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("The hand starts when you tap", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Start the hand ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Gold).clickable { vm.dealTip = null }.padding(horizontal = 14.dp, vertical = 6.dp))
+        }
     }
 }
 

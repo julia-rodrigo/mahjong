@@ -90,22 +90,6 @@ fun SplashScreen(vm: GameViewModel) {
     }
 }
 
-/** Shown while a new hand is dealt: a yaku example to study. The computer players wait until it closes. */
-@Composable
-fun DealTipOverlay(vm: GameViewModel, handName: String) {
-    val e = vm.dealTip ?: return
-    LaunchedEffect(e) { delay(5000); vm.dealTip = null }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.FeltDark.copy(alpha = .97f)).clickable { vm.dealTip = null }) {
-        val tile = minOf((maxWidth.value - 60f) / 15f, 30f).dp
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Dealing $handName…", color = Palette.Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("While you wait, a yaku to remember:", color = Palette.InkDim, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-            ExampleCard(e, vm.labels, tile, details = false)
-            Text("Tap to start the hand", color = Palette.InkDim, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-        }
-    }
-}
-
 /** "Hand of the hour" for the home screen: changes every hour, like the widget. */
 @Composable
 fun HandOfTheHour(vm: GameViewModel, tile: Dp) {
