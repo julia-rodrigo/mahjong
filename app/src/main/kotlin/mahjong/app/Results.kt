@@ -142,9 +142,10 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
             Spacer(Modifier.height(10.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Table", { vm.peekTable = true }, Modifier.weight(.7f), color = Palette.FeltLight, textColor = Palette.Ink)
             BigButton("Replay", { vm.screen = Screen.REPLAY }, Modifier.weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
-            BigButton("Scoring", vm::openScoring, Modifier.weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
-            BigButton("Collection", vm::openCollection, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Scoring", vm::openScoring, Modifier.weight(.85f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Saved", vm::openCollection, Modifier.weight(.7f), color = Palette.FeltLight, textColor = Palette.Ink)
         }
         BigButton("Continue", vm::nextHand, Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
     }

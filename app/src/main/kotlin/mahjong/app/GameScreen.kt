@@ -83,13 +83,16 @@ fun GameScreen(vm: GameViewModel) {
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
         val fixed = 38f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f)
-        val geo = remember(w, h) { TableGeometry.fit(w - 4f, h - fixed - 190f) }
+        val panelMin = if (vm.tutorCollapsed) 60f else 190f
+        val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
         anim.geo = geo
         Column(Modifier.fillMaxSize()) {
             key(v) { Header(st, vm.labels, { standings = true }) { menu = true } }
-            TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
+            if (vm.tutorCollapsed) HintBar(vm, g, v, advice, shown, Modifier)
+            else TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
             key(v) { ActionBar(vm, g, advice, shown) }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // With the hints folded away, the spare height is shared around the table.
+            Box(Modifier.fillMaxWidth().then(if (vm.tutorCollapsed) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
                 key(v, anim.shown) {
                     TableView(g, v, geo, vm.labels, anim, Modifier.onGloballyPositioned { anim.tableOrigin = it.positionInRoot() })
                 }
@@ -103,7 +106,13 @@ fun GameScreen(vm: GameViewModel) {
         anim.banner?.let { b -> key(b.id) { BannerView(b, anim, vm.labels) } }
         if (vm.dealTip != null) DealTipOverlay(vm, st.handName)
         key(v) {
-            if (st.phase == Phase.HAND_END && anim.endShown) HandResultOverlay(vm, g, maxWidth)
+            if (st.phase == Phase.HAND_END && anim.endShown) {
+                if (vm.peekTable) {
+                    Box(Modifier.fillMaxSize().padding(bottom = 12.dp), contentAlignment = Alignment.BottomCenter) {
+                        BigButton("Back to the results", { vm.peekTable = false }, Modifier.padding(horizontal = 40.dp).fillMaxWidth())
+                    }
+                } else HandResultOverlay(vm, g, maxWidth)
+            }
             if (st.phase == Phase.GAME_END && anim.endShown) GameOverOverlay(vm, g)
         }
     }
@@ -113,21 +122,20 @@ fun GameScreen(vm: GameViewModel) {
 
 @Composable
 private fun BannerView(b: Banner, anim: TableAnimator, labels: Boolean) {
-    LaunchedEffect(b.id) { delay(6500); if (anim.banner?.id == b.id) anim.banner = null }
-    val density = LocalDensity.current.density
-    val top = ((anim.tableOrigin.y - anim.rootOrigin.y) / density).coerceAtLeast(0f)
+    LaunchedEffect(b.id) { delay(6000); if (anim.banner?.id == b.id) anim.banner = null }
+    // Shown at the top, over the hint panel, so the table stays visible.
     Column(
-        Modifier.padding(top = top.dp + 6.dp, start = 10.dp, end = 10.dp).fillMaxWidth()
+        Modifier.padding(top = 40.dp, start = 8.dp, end = 8.dp).fillMaxWidth()
             .clip(RoundedCornerShape(14.dp)).background(Color(0xF2101C17)).border(2.dp, b.color, RoundedCornerShape(14.dp))
             .clickable { anim.banner = null }.padding(12.dp),
     ) {
-        Text(b.title, color = b.color, fontSize = 20.sp, fontWeight = FontWeight.Black)
-        Text(b.body, color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(b.title, color = b.color, fontSize = 18.sp, fontWeight = FontWeight.Black)
+        Text(b.body, color = Palette.Ink, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         if (b.tiles.isNotEmpty()) {
             Text(b.tilesLabel, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState())) { for (t in b.tiles) TileView(t, 24.dp, labels = labels) }
         }
-        Text("Tap to close", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Tap to close · details stay in \"Read opponents\"", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -361,8 +369,13 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
     ) {
-        if (tabs.size > 1) {
+        run {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
+                        .clickable { vm.setTutorCollapsedPref(true) }.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
                 Text(
                     if (vm.autoPlay) "Auto ■" else "Auto ▶", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     color = if (vm.autoPlay) Color.White else Palette.Ink,
@@ -654,6 +667,31 @@ private fun TilesLeftTab(vm: GameViewModel, g: Game, v: Int, advice: Advice?) {
                     Text("${unseen[k]}", color = when (unseen[k]) { 0 -> Palette.Bad; 1 -> Palette.Warn; else -> Palette.Ink }, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+}
+
+/** The tutor folded into one line, so the table gets the space. */
+@Composable
+private fun HintBar(vm: GameViewModel, g: Game, v: Int, advice: Advice?, shown: Advice?, modifier: Modifier) {
+    val st = g.state
+    val text = when {
+        vm.autoPlay -> "Auto-play is playing your hand."
+        shown != null -> if (vm.riichiMode) "Riichi: tap the tile to discard, then tap it again." else shown.headline
+        advice != null && vm.tutorLevel == TutorLevel.HINTS -> "Your move. Tap Hint for advice."
+        advice != null -> "Your move."
+        st.phase == Phase.DISCARD || st.phase == Phase.RESPOND -> "${PLAYER_NAMES[st.turn]} is thinking…"
+        else -> ""
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.Top) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                .clickable { vm.setTutorCollapsedPref(false) }.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, color = if (shown != null) Palette.Good else Palette.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("▼ Hints", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

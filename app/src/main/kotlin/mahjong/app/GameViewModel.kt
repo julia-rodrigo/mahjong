@@ -182,6 +182,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** The table's animator, set by the game screen. */
     var animator: TableAnimator? = null
 
+    /** The tutor panel is folded into a one-line hint bar so the table has room. */
+    var tutorCollapsed by mutableStateOf(prefs.getBoolean("tutorCollapsed", false))
+        private set
+    fun setTutorCollapsedPref(v: Boolean) { tutorCollapsed = v; prefs.edit().putBoolean("tutorCollapsed", v).apply() }
+    /** Hides the end-of-hand screen so the final table can be studied. */
+    var peekTable by mutableStateOf(false)
+
     /** Selected tab of the tutor panel: 0 move, 1 hand plan, 2 compare discards, 3 safety. */
     var tutorTab by mutableIntStateOf(0)
 
@@ -354,6 +361,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game ?: return
         if (g.state.phase != Phase.HAND_END) return
         g.nextHand()
+        peekTable = false
         if (g.state.phase != Phase.GAME_END) showDealTip()
         eventMark = 0
         resetTurnUi()

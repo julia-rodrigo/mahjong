@@ -56,6 +56,10 @@ class ScreenshotTest {
             if (st.phase == Phase.GAME_END) break
             if (st.phase == Phase.HAND_END) {
                 once(if (st.result!!.isDraw) "08-draw" else "07-win")
+                if (taken.add("peek")) {
+                    rule.runOnUiThread { vm.peekTable = true }; shot("28-peek")
+                    rule.runOnUiThread { vm.peekTable = false }
+                }
                 if (taken.add("replay")) {
                     if (st.result!!.wins.isNotEmpty()) assertTrue("replay ends with the win", vm.frames.last().text.any { it.contains(" won by ") })
                     rule.runOnUiThread { vm.screen = Screen.REPLAY }; shot("19-replay")
@@ -85,6 +89,8 @@ class ScreenshotTest {
             if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 4 && rec is Action.Discard && taken.add("tabs")) {
                 rule.runOnUiThread { vm.tutorTab = 1 }; shot("12-plan")
                 rule.runOnUiThread { vm.tutorTab = 2 }; shot("13-compare")
+                rule.runOnUiThread { vm.setTutorCollapsedPref(true) }; shot("27-collapsed")
+                rule.runOnUiThread { vm.setTutorCollapsedPref(false) }
                 rule.runOnUiThread { vm.tutorTab = 4 }; shot("21-read")
                 rule.runOnUiThread { vm.tutorTab = 5 }; shot("22-tiles-left")
                 rule.runOnUiThread { vm.tutorTab = 0 }
