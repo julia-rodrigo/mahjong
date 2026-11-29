@@ -95,6 +95,7 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
     Column(Modifier.fillMaxSize().background(Palette.FeltDark).clickable(enabled = false) {}) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
             Text(st.handName + if (r.isDraw) ": draw" else ": hand over", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+            if (r.wins.isNotEmpty()) Text("Saved to your winning hands collection.", color = Palette.InkDim, fontSize = 12.sp)
             for (win in r.wins) WinCard(vm, g, win, tile)
             if (r.isDraw) Card {
                 Text("Nobody won before the wall ran out.", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -141,8 +142,9 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
             Spacer(Modifier.height(10.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("Replay & study", { vm.screen = Screen.REPLAY }, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
-            BigButton("Scoring guide", vm::openScoring, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Replay", { vm.screen = Screen.REPLAY }, Modifier.weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Scoring", vm::openScoring, Modifier.weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Collection", vm::openCollection, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
         }
         BigButton("Continue", vm::nextHand, Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
     }
@@ -201,7 +203,7 @@ private fun EveryonesHands(vm: GameViewModel, g: Game, tile: Dp) {
     val st = g.state
     val r = st.result ?: return
     Text("Everyone's hands", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    Text("Study what the others were holding. Open \"Replay & study\" to step through the whole hand and see what each player was thinking.",
+    Text("Study what the others were holding. Open \"Replay\" to step through the whole hand and see what each player was thinking.",
         color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
     val order = (r.wins.map { it.winner } + (0 until 4)).distinct()
     order.forEachIndexed { i, p ->

@@ -47,6 +47,7 @@ fun App(vm: GameViewModel) {
                     Screen.GLOSSARY -> GlossaryScreen(vm)
                     Screen.SCORING -> ScoringScreen(vm)
                     Screen.REPLAY -> ReplayScreen(vm)
+                    Screen.COLLECTION -> CollectionScreen(vm)
                 }
                 if (vm.splashTip != null) SplashScreen(vm)
             }
@@ -58,6 +59,7 @@ fun App(vm: GameViewModel) {
             Screen.GLOSSARY -> vm.screen = vm.glossaryFrom
             Screen.SCORING -> vm.screen = vm.scoringFrom
             Screen.REPLAY -> vm.screen = Screen.GAME
+            Screen.COLLECTION -> vm.screen = vm.collectionFrom
             else -> vm.screen = Screen.HOME
         }
     }
@@ -162,6 +164,10 @@ fun HomeScreen(vm: GameViewModel) {
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = vm::openScoring, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Text("How scoring works (with calculator)", fontSize = 15.sp, color = Palette.Ink)
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = vm::openCollection, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Text("My winning hands collection (${vm.winStore.items.size})", fontSize = 15.sp, color = Palette.Ink)
         }
         HandOfTheHour(vm, 22.dp)
         SectionLabel("OPPONENTS (NEXT NEW GAME)")

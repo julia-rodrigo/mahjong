@@ -53,6 +53,8 @@ Later versions install over the old one and keep your saved game.
 - After every hand: everyone's tiles revealed, where each player's points went (riichi bets,
   payments, sticks), and a step-by-step replay showing what each player was thinking.
 - A scoring guide with a points calculator.
+- A winning hands collection: every hand anyone wins is saved with its tiles, yaku and points,
+  named after its yaku, and can be filtered by category (Riichi, won by tsumo, open hand, ...).
 - Settings for opponent speed and for how long you get to decide on chi/pon/kan (no limit by
   default; with a limit the game passes for you, never on a winning tile, and never on Full guidance).
 - Yaku example cards on the start-up screen and while each hand is dealt, a "hand of the hour" on

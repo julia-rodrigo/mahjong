@@ -39,7 +39,7 @@ enum class TutorLevel(val title: String, val blurb: String) {
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)
@@ -124,19 +124,41 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openScoring() { scoringFrom = screen; screen = Screen.SCORING }
 
+    /** Where the collection's back button returns to. */
+    var collectionFrom = Screen.HOME
+    fun openCollection() { collectionFrom = screen; screen = Screen.COLLECTION }
+    val viewModelScopePublic get() = viewModelScope
+
     /** Applies an action and records the step for the replay. */
     private fun doAct(g: Game, p: Int, a: Action, thought: String?) {
         val st = g.state
         startFramesIfNeeded(g)
         val before = st.events.size
         g.act(p, a)
-        if (st.events.size == before) return
+        if (st.events.size == before && st.phase != Phase.HAND_END) return
+        if (st.phase == Phase.HAND_END) saveWins(st)
         val text = Tutor.narrate(st.events.subList(before, st.events.size).toList(), -1, PLAYER_NAMES, st).toMutableList()
         st.result?.let { r ->
             if (r.isDraw) text.add("The wall ran out: a draw. Ready: ${(0 until 4).filter { r.tenpai[it] }.joinToString(", ") { PLAYER_NAMES[it] }.ifEmpty { "nobody" }}.")
             for (w in r.wins) text.add("${PLAYER_NAMES[w.winner]} won by ${if (w.loser < 0) "tsumo" else "ron on ${PLAYER_NAMES[w.loser]}'s ${Tiles.name(w.winTile)}"}: ${Reader.describe(w.score)}, +${fmt(w.deltas[w.winner])}.")
         }
         frames.add(Frame.of(st, p, text, if (a == Action.Pass) null else thought))
+    }
+
+    /** Every win of the game, kept on the phone for the hand collection. */
+    val winStore = WinStore(File(app.filesDir, "wins.json"))
+    private var savedSerial = -1
+
+    private fun saveWins(st: GameState) {
+        val r = st.result ?: return
+        if (st.handSerial == savedSerial || r.wins.isEmpty()) return
+        savedSerial = st.handSerial
+        val now = System.currentTimeMillis()
+        val items = r.wins.map { w ->
+            SavedWin(now, st.handName, PLAYER_NAMES[w.winner], w.winner == HUMAN, if (w.loser >= 0) PLAYER_NAMES[w.loser] else null,
+                st.seatWind(w.winner) - Tiles.EAST, st.players[w.winner].riichi, w)
+        }
+        winStore.add(items, viewModelScope)
     }
 
     private fun startFramesIfNeeded(g: Game) {

@@ -3,6 +3,7 @@ package mahjong.app
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -56,6 +57,7 @@ class ScreenshotTest {
             if (st.phase == Phase.HAND_END) {
                 once(if (st.result!!.isDraw) "08-draw" else "07-win")
                 if (taken.add("replay")) {
+                    if (st.result!!.wins.isNotEmpty()) assertTrue("replay ends with the win", vm.frames.last().text.any { it.contains(" won by ") })
                     rule.runOnUiThread { vm.screen = Screen.REPLAY }; shot("19-replay")
                     rule.onNodeWithText("▶").performClick(); rule.onNodeWithText("▶").performClick(); shot("19b-replay-step")
                     rule.runOnUiThread { vm.screen = Screen.GAME }
@@ -104,6 +106,14 @@ class ScreenshotTest {
         }
         val g = vm.game!!
         assertEquals("steps=$steps turn=${g.state.turn} actors=${g.actors()} acts=${g.legalActions(HUMAN)} rec=${vm.advice()?.recommended} hand=${g.state.handName} wall=${g.state.wall.size}", Phase.GAME_END, g.state.phase)
+        // every win was saved
+        val wins = vm.winStore.items.size
+        assertTrue("wins saved: $wins", wins > 0)
+        rule.runOnUiThread { vm.openCollection() }
+        shot("26-collection")
+        rule.onAllNodesWithText("Tap to see the yaku and how it was scored")[0].performClick()
+        shot("26b-collection-open")
+        rule.runOnUiThread { vm.screen = Screen.GAME }
         shot("10-gameover")
         assertTrue(taken.contains("04-turn"))
         assertTrue(taken.contains("12-plan") || taken.contains("tabs"))
