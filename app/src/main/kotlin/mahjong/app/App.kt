@@ -48,6 +48,7 @@ fun App(vm: GameViewModel) {
                     Screen.SCORING -> ScoringScreen(vm)
                     Screen.REPLAY -> ReplayScreen(vm)
                 }
+                if (vm.splashTip != null) SplashScreen(vm)
             }
         }
     }
@@ -91,6 +92,22 @@ fun SectionLabel(text: String) {
 
 @Composable
 fun SettingsBlock(vm: GameViewModel) {
+    SectionLabel("OPPONENT SPEED")
+    Choice(Speed.entries.map { it to it.title }, vm.speed, vm::setSpeedPref)
+    Text("Slow gives you more time to look at each discard.", color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+    SectionLabel("TIME TO DECIDE ON CHI / PON / KAN")
+    Choice(listOf(0 to "No limit", 10 to "10 s", 20 to "20 s", 30 to "30 s"), vm.callSeconds, vm::setCallSecondsPref)
+    Text(
+        "With a limit, the game passes for you when time runs out, as in a real game. It never passes on a winning tile, and there is no limit while the tutor is on Full guidance.",
+        color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Yaku cards while dealing", color = Palette.Ink, fontSize = 15.sp)
+            Text("An example winning hand to memorise at the start of each hand.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.dealTips, vm::setDealTipsPref)
+    }
     SectionLabel("TUTOR")
     Choice(TutorLevel.entries.map { it to it.title }, vm.tutorLevel, vm::setTutorPref)
     Text(vm.tutorLevel.blurb, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
@@ -146,6 +163,7 @@ fun HomeScreen(vm: GameViewModel) {
         OutlinedButton(onClick = vm::openScoring, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Text("How scoring works (with calculator)", fontSize = 15.sp, color = Palette.Ink)
         }
+        HandOfTheHour(vm, 22.dp)
         SectionLabel("OPPONENTS (NEXT NEW GAME)")
         Choice(listOf(Difficulty.EASY to "Easy", Difficulty.NORMAL to "Normal"), vm.difficulty, vm::setDifficultyPref)
         SectionLabel("GAME LENGTH (NEXT NEW GAME)")

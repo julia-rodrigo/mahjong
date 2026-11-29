@@ -15,6 +15,11 @@ class MainActivity : ComponentActivity() {
         setContent { App(vm) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        runCatching { HandWidget.refreshAll(this) }
+    }
+
     override fun onStop() {
         super.onStop()
         vm.saveNow()

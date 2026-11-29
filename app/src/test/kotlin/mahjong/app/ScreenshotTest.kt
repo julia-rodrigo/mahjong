@@ -33,6 +33,8 @@ class ScreenshotTest {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
         vm.aiDelay = 0
         vm.animations = false
+        shot("00-splash")
+        rule.runOnUiThread { vm.splashTip = null }
         shot("01-home")
         rule.runOnUiThread { vm.screen = Screen.LESSON }
         shot("02-lesson")
@@ -41,6 +43,8 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.openScoring() }
         shot("20-scoring")
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }
+        shot("24-deal-tip")
+        rule.runOnUiThread { vm.dealTip = null; vm.setDealTipsPref(false) }
         val taken = HashSet<String>()
         fun once(name: String) { if (taken.add(name)) shot(name) }
         var steps = 0
@@ -109,8 +113,23 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.setLabelsPref(true) }
     }
 
+    @Test fun widget() {
+        val ctx = rule.activity
+        val parent = android.widget.FrameLayout(ctx)
+        val view = HandWidget.views(ctx).apply(ctx, parent)
+        val d = ctx.resources.displayMetrics.density
+        val w = (380 * d).toInt(); val h = (200 * d).toInt()
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, w, h)
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bmp).also { it.drawColor(0xFF444444.toInt()); view.draw(it) }
+        java.io.File("build/shots").mkdirs()
+        java.io.FileOutputStream("build/shots/25-widget.png").use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun animationFrames() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false) }
         vm.aiDelay = 850
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }

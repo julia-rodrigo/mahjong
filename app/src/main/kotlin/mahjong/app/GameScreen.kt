@@ -101,6 +101,7 @@ fun GameScreen(vm: GameViewModel) {
         }
         FlightLayer(anim, vm.labels)
         anim.banner?.let { b -> key(b.id) { BannerView(b, anim, vm.labels) } }
+        if (vm.dealTip != null) DealTipOverlay(vm, st.handName)
         key(v) {
             if (st.phase == Phase.HAND_END && anim.endShown) HandResultOverlay(vm, g, maxWidth)
             if (st.phase == Phase.GAME_END && anim.endShown) GameOverOverlay(vm, g)
@@ -297,6 +298,14 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
         }
     }
     val canRiichi = acts.any { it is Action.Riichi }
+    val timed = vm.callSeconds > 0 && vm.tutorLevel != TutorLevel.FULL && !vm.autoPlay && g.state.phase == Phase.RESPOND &&
+        Action.Pass in acts && Action.Ron !in acts
+    var left by remember { mutableStateOf(vm.callSeconds) }
+    if (timed) LaunchedEffect(g.state.events.size, g.state.lastDiscard) {
+        left = vm.callSeconds
+        while (left > 0) { delay(1000); left-- }
+        vm.humanAct(Action.Pass)
+    }
     val needHint = vm.tutorLevel == TutorLevel.HINTS && advice != null && !vm.hintShown
     Row(
         Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -315,7 +324,8 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
                 Modifier.weight(1f), color = Color(0xFFFF9F1C), starred = shown?.recommended is Action.Riichi && !vm.riichiMode)
         }
         for ((label, a, color) in buttons) {
-            BigButton(label, { vm.humanAct(a) }, Modifier.weight(1f), color = color, textColor = Color.White, starred = shown?.recommended == a)
+            val text = if (timed && a == Action.Pass) "Pass ($left)" else label
+            BigButton(text, { vm.humanAct(a) }, Modifier.weight(1f), color = color, textColor = Color.White, starred = shown?.recommended == a)
         }
         if (needHint) BigButton("Hint", { vm.hintShown = true }, Modifier.weight(1f), color = Palette.Good)
     }

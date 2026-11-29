@@ -15,7 +15,9 @@ The ready-to-install app is [`release/RiichiTutor.apk`](release/RiichiTutor.apk)
    **Settings**, switch on **Allow from this source**, go back and tap **Install**.
 3. If Play Protect asks, choose **Install anyway**. The app is not on the Play Store, so this
    warning is expected.
-4. Open **Riichi Tutor**. The first start takes you through a short lesson, then into a game.
+4. Optional: long-press your phone's home screen, choose **Widgets**, and add **Riichi Tutor: hand
+   of the hour**.
+5. Open **Riichi Tutor**. The first start takes you through a short lesson, then into a game.
 
 Later versions install over the old one and keep your saved game.
 
@@ -51,6 +53,10 @@ Later versions install over the old one and keep your saved game.
 - After every hand: everyone's tiles revealed, where each player's points went (riichi bets,
   payments, sticks), and a step-by-step replay showing what each player was thinking.
 - A scoring guide with a points calculator.
+- Settings for opponent speed and for how long you get to decide on chi/pon/kan (no limit by
+  default; with a limit the game passes for you, never on a winning tile, and never on Full guidance).
+- Yaku example cards on the start-up screen and while each hand is dealt, a "hand of the hour" on
+  the home screen, and a home-screen widget showing the same hand with its yaku and points.
 - Traditional tile faces with an optional small number or letter in the corner.
 - The game is saved after every move and can be resumed.
 

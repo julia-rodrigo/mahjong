@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Riichi Tutor</string>
+    <string name="widget_description">A winning hand to study, with its yaku and points. Changes every hour.</string>
 </resources>

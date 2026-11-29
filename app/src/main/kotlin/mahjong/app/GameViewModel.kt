@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mahjong.engine.Coach
+import mahjong.engine.ExampleHand
+import mahjong.engine.Examples
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import mahjong.engine.Action
@@ -34,6 +36,8 @@ enum class TutorLevel(val title: String, val blurb: String) {
     HINTS("Hints on request", "Stays quiet until you tap Hint."),
     OFF("Off", "No advice, only a log of what happens."),
 }
+
+enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
 enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY }
 
@@ -77,8 +81,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var eventMark by mutableIntStateOf(0)
         private set
     private var loop: Job? = null
+    /** How fast the computer players move. */
+    var speed by mutableStateOf(runCatching { Speed.valueOf(prefs.getString("speed", "NORMAL")!!) }.getOrDefault(Speed.NORMAL))
+        private set
     /** Delay between computer moves, in milliseconds. Tests set it to 0. */
-    var aiDelay = 850L
+    var aiDelay = speed.delayMs
+    /** Seconds you get to decide on chi/pon/kan before it passes automatically; 0 = no limit. Not used with full guidance. */
+    var callSeconds by mutableIntStateOf(prefs.getInt("callSeconds", 0))
+        private set
+    /** Show a yaku example card while a new hand is dealt. */
+    var dealTips by mutableStateOf(prefs.getBoolean("dealTips", true))
+        private set
+    /** Example hand shown on the start-up screen; null once dismissed. */
+    var splashTip by mutableStateOf<ExampleHand?>(Examples.all.random())
+    /** Example hand shown while a new hand is dealt; the computer players wait while it is visible. */
+    var dealTip by mutableStateOf<ExampleHand?>(null)
+
+    fun setSpeedPref(sp: Speed) { speed = sp; aiDelay = sp.delayMs; prefs.edit().putString("speed", sp.name).apply() }
+    fun setCallSecondsPref(n: Int) { callSeconds = n; prefs.edit().putInt("callSeconds", n).apply() }
+    fun setDealTipsPref(v: Boolean) { dealTips = v; prefs.edit().putBoolean("dealTips", v).apply() }
+    private fun showDealTip() { if (dealTips) dealTip = Examples.all.random() }
     /** Tile animations on the table. Tests turn them off. */
     var animations = true
     /** When on, the computer plays your hand with the tutor's best moves so you can watch. */
@@ -176,6 +198,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun newGame() {
         loop?.cancel()
         game = Game.create(GameConfig(eastOnly = eastOnly))
+        showDealTip()
         resetTurnUi()
         eventMark = 0
         screen = Screen.GAME
@@ -309,6 +332,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game ?: return
         if (g.state.phase != Phase.HAND_END) return
         g.nextHand()
+        if (g.state.phase != Phase.GAME_END) showDealTip()
         eventMark = 0
         resetTurnUi()
         changed()
@@ -319,6 +343,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun runAi() {
         loop?.cancel()
         loop = viewModelScope.launch {
+            while (dealTip != null) delay(100)
             while (true) {
                 val g = game ?: break
                 val st = g.state
