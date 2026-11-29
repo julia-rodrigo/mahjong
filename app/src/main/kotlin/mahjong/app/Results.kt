@@ -53,7 +53,7 @@ private fun WinCard(vm: GameViewModel, g: Game, w: WinInfo, tile: Dp) {
             Spacer(Modifier.width(6.dp))
             TileView(w.winTile, tile, labels = vm.labels, outline = Palette.Gold)
         }
-        if (w.melds.isNotEmpty()) MeldRow(w.melds, tile, vm.labels, Modifier.padding(top = 4.dp))
+        if (w.melds.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { for (m in w.melds) MeldView(m, w.winner, tile, vm.labels, Modifier.padding(end = 4.dp)) }
         Spacer(Modifier.height(8.dp))
         for (y in s.yaku) {
             Row(Modifier.fillMaxWidth()) {
@@ -104,7 +104,7 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
                 for (p in ready) {
                     Text(PLAYER_NAMES[p], color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     Row { for (t in r.hands[p]) TileView(t, tile, labels = vm.labels) }
-                    if (st.players[p].melds.isNotEmpty()) MeldRow(st.players[p].melds, tile, vm.labels)
+                    if (st.players[p].melds.isNotEmpty()) Row { for (m in st.players[p].melds) MeldView(m, p, tile, vm.labels, Modifier.padding(end = 4.dp)) }
                 }
             }
             Card {

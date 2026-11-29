@@ -27,7 +27,7 @@ sealed class Action {
 @Serializable
 sealed class GameEvent {
     @Serializable data object HandStarted : GameEvent()
-    @Serializable data class Drew(val p: Int, val rinshan: Boolean) : GameEvent()
+    @Serializable data class Drew(val p: Int, val rinshan: Boolean, val tile: Int = -1) : GameEvent()
     @Serializable data class Discarded(val p: Int, val tile: Int, val tsumogiri: Boolean, val riichi: Boolean) : GameEvent()
     @Serializable data class Called(val p: Int, val from: Int, val meld: MeldType, val tile: Int) : GameEvent()
     @Serializable data class DoraRevealed(val indicator: Int) : GameEvent()
@@ -91,6 +91,8 @@ class GameState(val config: GameConfig = GameConfig()) {
     val players: List<PlayerState> = List(4) { PlayerState() }
     var roundWind: Int = 0
     var handNumber: Int = 0
+    /** Increases with every hand dealt, so the UI can tell hands apart. */
+    var handSerial: Int = 0
     var dealer: Int = 0
     var initialDealer: Int = 0
     var honba: Int = 0
@@ -277,6 +279,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
     // ------------------------------------------------------------------ flow
 
     fun startHand() {
+        st.handSerial++
         for (pl in st.players) {
             pl.hand.clear(); pl.drawn = -1; pl.melds.clear(); pl.discards.clear()
             pl.riichi = false; pl.doubleRiichi = false; pl.ippatsu = false; pl.riichiPending = false
@@ -319,7 +322,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
         st.afterKan = fromRinshan
         st.mustDiscard = false
         st.kuikae.clear()
-        st.events.add(GameEvent.Drew(p, fromRinshan))
+        st.events.add(GameEvent.Drew(p, fromRinshan, t))
     }
 
     fun act(p: Int, a: Action) {

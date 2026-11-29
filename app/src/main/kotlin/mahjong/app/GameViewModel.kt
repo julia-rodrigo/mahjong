@@ -12,6 +12,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import mahjong.engine.Coach
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import mahjong.engine.Action
@@ -74,7 +76,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var loop: Job? = null
     /** Delay between computer moves, in milliseconds. Tests set it to 0. */
-    var aiDelay = 750L
+    var aiDelay = 850L
+    /** Tile animations on the table. Tests turn them off. */
+    var animations = true
+    /** The table's animator, set by the game screen. */
+    var animator: TableAnimator? = null
+
+    /** Selected tab of the tutor panel: 0 move, 1 hand plan, 2 compare discards, 3 safety. */
+    var tutorTab by mutableIntStateOf(0)
+
+    /** Deeper analysis of the player's current decision, computed in the background. */
+    var coach by mutableStateOf<CoachInfo?>(null)
+        private set
+    /** "Change of plan" messages for the current decision. */
+    var planNotes by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var coachJob: Job? = null
+    private var coachSerial = -1
+    private var prevMode: Coach.Mode? = null
+    private var lastFamily: String? = null
+    private var announcedFamily: String? = null
+
+    /** Notes about computer players changing strategy, keyed by the event index they belong before. */
+    val aiNotes = mutableListOf<Pair<Int, String>>()
+    private val aiModes = arrayOfNulls<Coach.Mode>(4)
+    private var aiSerial = -1
 
     fun setDifficultyPref(d: Difficulty) { difficulty = d; prefs.edit().putString("difficulty", d.name).apply() }
     fun setEastOnlyPref(v: Boolean) { eastOnly = v; prefs.edit().putBoolean("eastOnly", v).apply() }
@@ -112,6 +138,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         resetTurnUi()
         screen = Screen.GAME
         version++
+        refreshCoach()
         runAi()
     }
 
@@ -126,6 +153,55 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun changed() {
         version++
         saveNow()
+        refreshCoach()
+    }
+
+    /** Starts the background analysis when it is the player's decision. */
+    private fun refreshCoach() {
+        coachJob?.cancel()
+        val g = game
+        if (g == null || HUMAN !in g.actors()) { coach = null; planNotes = emptyList(); return }
+        val st = g.state
+        if (st.handSerial != coachSerial) {
+            coachSerial = st.handSerial
+            prevMode = null; lastFamily = null; announcedFamily = null
+        }
+        // Work on a copy so the game can move on while the analysis runs.
+        val copy = runCatching { Game(json.decodeFromString(GameState.serializer(), json.encodeToString(GameState.serializer(), st))) }.getOrNull() ?: return
+        val v = version
+        coachJob = viewModelScope.launch {
+            val info = withContext(Dispatchers.Default) { runCatching { CoachInfo.compute(copy) }.getOrNull() } ?: return@launch
+            if (version != v) return@launch
+            coach = info
+            val notes = ArrayList<String>()
+            prevMode?.let { pm -> Coach.modeChangeNote(pm, info.mode, st, HUMAN, info.shanten, PLAYER_NAMES)?.let { notes.add(it) } }
+            val fam = info.plans.firstOrNull()?.family
+            val ann = announcedFamily
+            if (fam != null && ann != null && fam != ann && fam == lastFamily && info.mode == Coach.Mode.ATTACK) {
+                notes.add(Coach.targetChangeNote(ann, fam))
+            }
+            planNotes = notes
+        }
+    }
+
+    /** Remembers the plan the player had when they acted, to notice changes next turn. */
+    private fun commitCoach() {
+        val info = coach ?: return
+        if (game?.state?.phase != Phase.DISCARD) return
+        prevMode = info.mode
+        val fam = info.plans.firstOrNull()?.family ?: return
+        if (announcedFamily == null || planNotes.any { it.startsWith("Change of plan: your best hand") }) announcedFamily = fam
+        lastFamily = fam
+    }
+
+    /** Records when a computer player switches between attacking and folding. */
+    private fun noteAiMode(g: Game, p: Int) {
+        val st = g.state
+        if (st.handSerial != aiSerial) { aiSerial = st.handSerial; aiNotes.clear(); aiModes.fill(null) }
+        val now = runCatching { Coach.aiMode(g, p, difficulty) }.getOrNull() ?: return
+        val prev = aiModes[p]
+        if (prev != null) Coach.aiModeNote(prev, now, st, p, PLAYER_NAMES)?.let { aiNotes.add(st.events.size to it) }
+        aiModes[p] = now
     }
 
     fun saveNow() {
@@ -156,6 +232,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game ?: return
         if (a !in g.legalActions(HUMAN)) return
         advice()?.let { markTermsSeen(it.terms) }
+        commitCoach()
         eventMark = g.state.events.size
         g.act(HUMAN, a)
         resetTurnUi()
@@ -209,6 +286,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                     g.act(HUMAN, acts[0])
                 } else {
                     delay(aiDelay)
+                    noteAiMode(g, p)
                     g.act(p, Ai.decide(g, p, difficulty))
                 }
                 changed()

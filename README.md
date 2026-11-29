@@ -33,6 +33,15 @@ Later versions install over the old one and keep your saved game.
   having no yaku, furiten and dangerous discards.
 - A six-page interactive lesson, a word list, a yaku list, and a step-by-step score explanation
   after every hand.
+- A table laid out like a real one: the wall shrinks as tiles are drawn, every player's discards
+  sit in front of them, and opponents' hidden hands and called sets lie along their edge. Your own
+  area is in three tiers: discards, then your called sets, then your hand.
+- Tiles fly from the wall to the hands and from the hands to the discards, with call-outs for
+  chi, pon, kan, riichi, ron and tsumo.
+- Tutor tabs: "Hand plan" shows finished hands you could build and the tiles you still need,
+  "Compare" explains why one discard beats the others, and "Safety" explains how safe each tile is
+  against a riichi (danger bars also appear under your tiles). The tutor also tells you when its
+  advice changes direction and when a computer player switches between attacking and folding.
 - Optional numbers and letters on the tiles.
 - The game is saved after every move and can be resumed.
 

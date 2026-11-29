@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +36,8 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import mahjong.engine.Tiles
 
 private val MAN_NUMERALS = "一二三四五六七八九"
@@ -130,51 +134,30 @@ private fun DrawScope.drawWhiteDragon() {
     )
 }
 
-/**
- * One mahjong tile. With [labels] on, every tile shows a large Western number or letter with a small
- * picture of its suit underneath, so no Chinese characters have to be read.
- */
+/** Rotates content by quarter turns, swapping width and height for odd turns. */
+fun Modifier.quarterTurns(turns: Int): Modifier {
+    val t = ((turns % 4) + 4) % 4
+    if (t == 0) return this
+    return this.layout { m, c ->
+        val swap = t % 2 == 1
+        val p = m.measure(if (swap) Constraints(c.minHeight, c.maxHeight, c.minWidth, c.maxWidth) else c)
+        val w = if (swap) p.height else p.width
+        val h = if (swap) p.width else p.height
+        layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { rotationZ = 90f * t } }
+    }
+}
+
+/** The face of a standing tile: [width] wide, 1.36 x [width] tall, without background. */
 @Composable
-fun TileView(
-    kind: Int,
-    width: Dp,
-    modifier: Modifier = Modifier,
-    labels: Boolean = true,
-    faceDown: Boolean = false,
-    dim: Boolean = false,
-    outline: Color? = null,
-    tint: Color? = null,
-) {
-    val height = width * 1.36f
-    val shape = RoundedCornerShape(width * .12f)
-    var m = modifier
-        .size(width, height)
-        .padding(width * .03f)
-        .clip(shape)
-        .background(if (faceDown) Palette.TileBack else tint ?: Palette.TileFace)
-        .border(if (outline != null) width * .09f else 0.6.dp, outline ?: Palette.TileEdge, shape)
-    if (dim) m = m.alpha(.38f)
-    if (faceDown) { Box(m); return }
-    m = m.semantics { contentDescription = Tiles.name(kind) }
+private fun PortraitFace(kind: Int, width: Dp, labels: Boolean) {
     val suit = Tiles.suit(kind)
     val n = Tiles.num(kind)
+    val m = Modifier.size(width, width * 1.36f)
     if (labels) {
-        Column(m.padding(vertical = width * .06f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+        Column(m.padding(vertical = width * .05f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
             if (suit < 3) Glyph(n.toString(), width * .6f, suitColor(kind), bold = true)
             else Glyph(HONOR_LABELS[kind - 27], width * (if (kind >= 31) .44f else .56f), suitColor(kind), bold = true)
-            when {
-                suit == 0 -> Glyph("萬", width * .4f, Palette.TileRed)
-                suit == 1 -> Canvas(Modifier.size(width * .4f)) {
-                    drawCircle(Palette.TileBlue, size.minDimension * .5f)
-                    drawCircle(Palette.TileFace, size.minDimension * .24f)
-                }
-                suit == 2 -> Canvas(Modifier.size(width * .22f, width * .42f)) {
-                    drawRoundRect(Palette.TileGreen, cornerRadius = CornerRadius(size.width / 2.5f))
-                    drawRect(Palette.TileFace, Offset(0f, size.height * .45f), Size(size.width, size.height * .1f))
-                }
-                kind == Tiles.WHITE -> Canvas(Modifier.size(width * .36f, width * .42f)) { drawWhiteDragon() }
-                else -> Glyph(HONOR_KANJI[kind - 27].toString(), width * .4f, suitColor(kind))
-            }
+            SuitMark(kind, width)
         }
     } else {
         Box(m, contentAlignment = Alignment.Center) {
@@ -192,7 +175,79 @@ fun TileView(
     }
 }
 
-/** A row of small tiles, used for melds, results and tutor hints. */
+/** The small suit picture shown under the number in label mode. */
+@Composable
+private fun SuitMark(kind: Int, width: Dp) {
+    val suit = Tiles.suit(kind)
+    when {
+        suit == 0 -> Glyph("萬", width * .4f, Palette.TileRed)
+        suit == 1 -> Canvas(Modifier.size(width * .4f)) {
+            drawCircle(Palette.TileBlue, size.minDimension * .5f)
+            drawCircle(Palette.TileFace, size.minDimension * .24f)
+        }
+        suit == 2 -> Canvas(Modifier.size(width * .22f, width * .42f)) {
+            drawRoundRect(Palette.TileGreen, cornerRadius = CornerRadius(size.width / 2.5f))
+            drawRect(Palette.TileFace, Offset(0f, size.height * .45f), Size(size.width, size.height * .1f))
+        }
+        kind == Tiles.WHITE -> Canvas(Modifier.size(width * .36f, width * .42f)) { drawWhiteDragon() }
+        else -> Glyph(HONOR_KANJI[kind - 27].toString(), width * .4f, suitColor(kind))
+    }
+}
+
+/**
+ * One mahjong tile, drawn with a little thickness at the bottom.
+ * Portrait tiles are [width] x 1.36[width]; with [landscape] the tile lies on its side and is
+ * 1.36[width] x [width]. With [labels] on, every tile shows a large Western number or letter with a
+ * small picture of its suit, always upright so it stays readable. [faceTurn] turns traditional faces
+ * by quarter turns so they face the player who owns them.
+ */
+@Composable
+fun TileView(
+    kind: Int,
+    width: Dp,
+    modifier: Modifier = Modifier,
+    labels: Boolean = true,
+    faceDown: Boolean = false,
+    dim: Boolean = false,
+    outline: Color? = null,
+    tint: Color? = null,
+    landscape: Boolean = false,
+    faceTurn: Int = 0,
+) {
+    val w = if (landscape) width * 1.36f else width
+    val h = if (landscape) width else width * 1.36f
+    val corner = width * .14f
+    val shape = RoundedCornerShape(corner)
+    val depth = width * .07f
+    var outer = modifier.size(w, h).padding(width * .03f)
+    if (dim) outer = outer.alpha(.38f)
+    Box(outer.clip(shape).background(if (faceDown) Palette.TileBackEdge else Palette.TileEdge)) {
+        var face = Modifier.fillMaxSize().padding(bottom = depth).clip(shape)
+            .background(if (faceDown) Palette.TileBack else tint ?: Palette.TileFace)
+        if (outline != null) face = face.border(width * .09f, outline, shape)
+        if (faceDown) {
+            Box(face) {
+                Box(Modifier.fillMaxSize().padding(width * .14f).clip(RoundedCornerShape(corner * .6f)).border(width * .04f, Palette.TileBackRim, RoundedCornerShape(corner * .6f)))
+            }
+            return@Box
+        }
+        face = face.semantics { contentDescription = Tiles.name(kind) }
+        Box(face, contentAlignment = Alignment.Center) {
+            when {
+                !landscape -> Box(if (labels) Modifier else Modifier.quarterTurns(if (faceTurn % 2 == 0) faceTurn else 0)) { PortraitFace(kind, width * .96f, labels) }
+                labels -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    if (Tiles.suit(kind) < 3) Glyph(Tiles.num(kind).toString(), width * .62f, suitColor(kind), bold = true)
+                    else Glyph(HONOR_LABELS[kind - 27], width * (if (kind >= 31) .42f else .56f), suitColor(kind), bold = true)
+                    Spacer(Modifier.width(width * .04f))
+                    Box(Modifier.size(width * .42f, width * .8f), contentAlignment = Alignment.Center) { SuitMark(kind, width * .9f) }
+                }
+                else -> Box(Modifier.quarterTurns(if (faceTurn % 2 == 1) faceTurn else 1)) { PortraitFace(kind, width * .7f, false) }
+            }
+        }
+    }
+}
+
+/** A row of small tiles, used for results and tutor hints. */
 @Composable
 fun TileRow(kinds: List<Int>, width: Dp, labels: Boolean, modifier: Modifier = Modifier) {
     Row(modifier) { for (k in kinds) TileView(k, width, labels = labels) }

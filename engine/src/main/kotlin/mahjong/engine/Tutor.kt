@@ -389,22 +389,31 @@ object Tutor {
         for (e in events) {
             when (e) {
                 is GameEvent.HandStarted -> out.add("New hand: ${st.handName}. ${names[st.dealer]} ${if (st.dealer == viewer) "are" else "is"} the dealer (East) and ${if (st.dealer == viewer) "play" else "plays"} first.")
-                is GameEvent.Drew -> if (e.p == viewer) {
-                    val t = st.players[viewer].drawn
-                    if (t >= 0 && e === events.last { it is GameEvent.Drew }) out.add(if (e.rinshan) "You drew a replacement tile: ${Tiles.name(t)}." else "You drew ${Tiles.name(t)}.")
+                is GameEvent.Drew -> if (e.p == viewer && e.tile >= 0) {
+                    out.add(if (e.rinshan) "You drew a replacement tile: ${Tiles.name(e.tile)}." else "You drew ${Tiles.name(e.tile)}.")
                 }
                 is GameEvent.Discarded -> out.add(
-                    "${names[e.p]} ${if (e.riichi) "declared RIICHI and discarded" else "discarded"} ${Tiles.name(e.tile)}."
+                    "${names[e.p]} ${if (e.riichi) "declared RIICHI and discarded" else "discarded"} ${Tiles.name(e.tile)}" +
+                        (if (e.p != viewer && e.tsumogiri) " (the tile they had just drawn)." else ".")
                 )
-                is GameEvent.Called -> out.add(
-                    when (e.meld) {
-                        MeldType.CHI -> "${names[e.p]} called chi on ${poss(names[e.from])} ${Tiles.name(e.tile)} (a sequence)."
-                        MeldType.PON -> "${names[e.p]} called pon on ${poss(names[e.from])} ${Tiles.name(e.tile)} (a triplet)."
-                        MeldType.OPEN_KAN -> "${names[e.p]} called kan on ${poss(names[e.from])} ${Tiles.name(e.tile)} (four of a kind)."
-                        MeldType.ADDED_KAN -> "${names[e.p]} added a fourth ${Tiles.name(e.tile)} to a pon, making a kan."
-                        MeldType.CLOSED_KAN -> "${names[e.p]} declared a concealed kan of ${Tiles.name(e.tile)}."
+                is GameEvent.Called -> {
+                    out.add(
+                        when (e.meld) {
+                            MeldType.CHI -> "${names[e.p]} called chi on ${poss(names[e.from])} ${Tiles.name(e.tile)} (a sequence)."
+                            MeldType.PON -> "${names[e.p]} called pon on ${poss(names[e.from])} ${Tiles.name(e.tile)} (a triplet)."
+                            MeldType.OPEN_KAN -> "${names[e.p]} called kan on ${poss(names[e.from])} ${Tiles.name(e.tile)} (four of a kind)."
+                            MeldType.ADDED_KAN -> "${names[e.p]} added a fourth ${Tiles.name(e.tile)} to a pon, making a kan."
+                            MeldType.CLOSED_KAN -> "${names[e.p]} declared a concealed kan of ${Tiles.name(e.tile)}."
+                        }
+                    )
+                    if (e.p != viewer && e.meld != MeldType.CLOSED_KAN && e.meld != MeldType.ADDED_KAN) {
+                        val value = Analysis.isValueTile(st, e.p, e.tile)
+                        out.add(
+                            if (e.meld != MeldType.CHI && value) "  Their ${Tiles.name(e.tile)} triplet is a yaku, so ${names[e.p]} can now win with an open hand and is probably racing for a quick, cheap win."
+                            else "  ${names[e.p]}'s hand is now open, so they need a yaku such as All Simples (only tiles 2-8) or a value-tile triplet. Watch which tiles they throw away."
+                        )
                     }
-                )
+                }
                 is GameEvent.DoraRevealed -> out.add("New dora indicator: ${Tiles.name(e.indicator)}, so ${Tiles.name(Tiles.doraFor(e.indicator))} is now dora too.")
                 is GameEvent.RiichiAccepted -> {}
             }

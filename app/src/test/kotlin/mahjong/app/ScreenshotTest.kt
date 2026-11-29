@@ -30,6 +30,7 @@ class ScreenshotTest {
     @Test fun playThrough() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
         vm.aiDelay = 0
+        vm.animations = false
         shot("01-home")
         rule.runOnUiThread { vm.screen = Screen.LESSON }
         shot("02-lesson")
@@ -56,6 +57,9 @@ class ScreenshotTest {
                 org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
                 continue
             }
+            // the deeper analysis is computed in the background
+            var waits = 0
+            while (vm.coach == null && waits++ < 200) { Thread.sleep(5); rule.waitForIdle() }
             val rec = adv.recommended!!
             when {
                 st.phase == Phase.RESPOND -> once("05-call")
@@ -63,6 +67,16 @@ class ScreenshotTest {
                 st.players[1].riichi || st.players[2].riichi || st.players[3].riichi -> once("09-defence")
                 st.players[HUMAN].discards.size == 3 -> once("04-turn")
             }
+            if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 4 && rec is Action.Discard && taken.add("tabs")) {
+                rule.runOnUiThread { vm.tutorTab = 1 }; shot("12-plan")
+                rule.runOnUiThread { vm.tutorTab = 2 }; shot("13-compare")
+                rule.runOnUiThread { vm.tutorTab = 0 }
+            }
+            if (st.phase == Phase.DISCARD && vm.coach?.safety?.isNotEmpty() == true && taken.add("safety")) {
+                rule.runOnUiThread { vm.tutorTab = 3 }; shot("14-safety")
+                rule.runOnUiThread { vm.tutorTab = 0 }
+            }
+            if (st.players.any { it.melds.size >= 2 }) once("15-melds")
             if (rec is Action.Discard && taken.add("select")) {
                 val other = g.legalActions(HUMAN).filterIsInstance<Action.Discard>().last { it.tile != rec.tile }
                 rule.runOnUiThread { vm.tapTile(other.tile) }
@@ -75,9 +89,53 @@ class ScreenshotTest {
         assertEquals("steps=$steps turn=${g.state.turn} actors=${g.actors()} acts=${g.legalActions(HUMAN)} rec=${vm.advice()?.recommended} hand=${g.state.handName} wall=${g.state.wall.size}", Phase.GAME_END, g.state.phase)
         shot("10-gameover")
         assertTrue(taken.contains("04-turn"))
+        assertTrue(taken.contains("12-plan") || taken.contains("tabs"))
         // traditional tile faces
         rule.runOnUiThread { vm.setLabelsPref(false); vm.newGame() }
         shot("11-traditional")
         rule.runOnUiThread { vm.setLabelsPref(true) }
+    }
+
+    @Test fun animationFrames() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        vm.aiDelay = 850
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { vm.finishLesson(); vm.newGame() }
+        rule.mainClock.advanceTimeBy(500)
+        // play until it is our turn to discard, then discard and catch the tile in flight
+        var steps = 0
+        while (steps++ < 400) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val g = vm.game!!
+            if (g.state.phase == Phase.DISCARD && g.state.turn == HUMAN && vm.advice() != null) break
+            if (g.state.phase == Phase.RESPOND && HUMAN in g.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        val g = vm.game!!
+        val tile = g.legalActions(HUMAN).filterIsInstance<Action.Discard>().first().tile
+        var w = 0
+        while (vm.animator == null && w++ < 50) { rule.mainClock.advanceTimeBy(16); rule.waitForIdle() }
+        val anim = checkNotNull(vm.animator) { "screen=${vm.screen} phase=${g.state.phase}" }
+        // let the animations catch up with the game first
+        w = 0
+        while (anim.shown < g.state.events.size && w++ < 200) rule.mainClock.advanceTimeBy(16)
+        val before = anim.flightsPlayed
+        rule.runOnUiThread { vm.humanAct(Action.Discard(tile)) }
+        // step the clock until the discarded tile is caught in the air
+        var t = 0
+        while (anim.flight == null && t++ < 50) rule.mainClock.advanceTimeBy(16)
+        rule.mainClock.advanceTimeBy(120)
+        org.junit.Assert.assertNotNull("discard should be flying", anim.flight)
+        rule.onRoot().captureRoboImage("build/shots/16-discard-flight.png")
+        // then the next player's draw from the wall
+        t = 0
+        while (!(anim.flight?.faceDown == true) && t++ < 300) {
+            rule.mainClock.advanceTimeBy(16)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        rule.mainClock.advanceTimeBy(110)
+        org.junit.Assert.assertTrue("draw should be flying: shown=${anim.shown} played=${anim.flightsPlayed} flight=${anim.flight?.kind} events=${vm.game!!.state.events.takeLast(6)} phase=${vm.game!!.state.phase} actors=${vm.game!!.actors()}", anim.flight?.faceDown == true)
+        rule.onRoot().captureRoboImage("build/shots/17-draw-flight.png")
+        assertTrue(anim.flightsPlayed >= before + 2)
     }
 }

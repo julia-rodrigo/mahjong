@@ -1,0 +1,56 @@
+package mahjong.app
+
+import mahjong.engine.Action
+import mahjong.engine.Analysis
+import mahjong.engine.Coach
+import mahjong.engine.Game
+import mahjong.engine.HandPlan
+import mahjong.engine.Phase
+import mahjong.engine.Planner
+import mahjong.engine.Shanten
+import mahjong.engine.Tutor
+
+/** Everything the tutor panel shows beyond the basic advice. */
+class CoachInfo(
+    val plans: List<HandPlan>,
+    val rows: List<Coach.DiscardRow>,
+    val summary: String,
+    val safety: List<Coach.SafetyRow>,
+    val mode: Coach.Mode,
+    val shanten: Int,
+    /** Danger of each tile kind in the hand (0..12), or null when nobody is in riichi. */
+    val danger: Map<Int, Int>?,
+) {
+    companion object {
+        fun compute(g: Game): CoachInfo {
+            val st = g.state
+            val pl = st.players[HUMAN]
+            val adv = Tutor.advise(g, HUMAN, PLAYER_NAMES)
+            val rec = adv?.recommended
+            val counts = pl.counts()
+            val myTurn = st.phase == Phase.DISCARD && st.turn == HUMAN
+            val recTile = when (rec) {
+                is Action.Discard -> rec.tile
+                is Action.Riichi -> rec.tile
+                else -> -1
+            }
+            if (myTurn && recTile >= 0) counts[recTile]--
+            val shanten = Shanten.shanten(counts, pl.melds.size)
+            val handOk = counts.sum() + pl.melds.size * 3 == 13
+            val plans = if (!pl.riichi && handOk && rec != Action.Tsumo) Planner.plans(g, HUMAN, counts, pl.melds) else emptyList()
+            val (rows, summary) = if (myTurn && !pl.riichi && recTile >= 0) Coach.compare(g, HUMAN, recTile, PLAYER_NAMES) else (emptyList<Coach.DiscardRow>() to "")
+            val safety = if (myTurn) Coach.safety(g, HUMAN, PLAYER_NAMES) else emptyList()
+            val folding = myTurn && Analysis.shouldFold(st, HUMAN, Analysis.discardOptions(g, HUMAN).firstOrNull()?.shanten ?: 0)
+            val mode = when {
+                pl.riichi || rec is Action.Riichi -> Coach.Mode.RIICHI
+                folding -> Coach.Mode.DEFEND
+                else -> Coach.Mode.ATTACK
+            }
+            val danger = if (Analysis.threats(st, HUMAN).isEmpty()) null else {
+                val unseen = Analysis.unseen(st, HUMAN)
+                pl.hand.distinct().associateWith { Analysis.danger(st, HUMAN, it, unseen) }
+            }
+            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger)
+        }
+    }
+}
