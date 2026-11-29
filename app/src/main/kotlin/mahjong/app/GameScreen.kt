@@ -45,7 +45,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import mahjong.engine.Action
+import mahjong.engine.Reader
+import mahjong.engine.ScoreMath
 import mahjong.engine.Advice
 import mahjong.engine.Analysis
 import mahjong.engine.Coach
@@ -66,6 +69,7 @@ fun GameScreen(vm: GameViewModel) {
     val g = vm.game ?: return
     val st = g.state
     var menu by remember { mutableStateOf(false) }
+    var standings by remember { mutableStateOf(false) }
     val anim = remember(g) { TableAnimator() }
     vm.animator = anim
     anim.density = LocalDensity.current.density
@@ -78,11 +82,11 @@ fun GameScreen(vm: GameViewModel) {
         val h = maxHeight.value
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
-        val fixed = 38f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 26f)
+        val fixed = 38f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f)
         val geo = remember(w, h) { TableGeometry.fit(w - 4f, h - fixed - 190f) }
         anim.geo = geo
         Column(Modifier.fillMaxSize()) {
-            key(v) { Header(st, vm.labels) { menu = true } }
+            key(v) { Header(st, vm.labels, { standings = true }) { menu = true } }
             TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
             key(v) { ActionBar(vm, g, advice, shown) }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -96,16 +100,73 @@ fun GameScreen(vm: GameViewModel) {
             }
         }
         FlightLayer(anim, vm.labels)
+        anim.banner?.let { b -> key(b.id) { BannerView(b, anim, vm.labels) } }
         key(v) {
             if (st.phase == Phase.HAND_END && anim.endShown) HandResultOverlay(vm, g, maxWidth)
             if (st.phase == Phase.GAME_END && anim.endShown) GameOverOverlay(vm, g)
         }
     }
     if (menu) GameMenu(vm) { menu = false }
+    if (standings) StandingsDialog(vm, g) { standings = false }
 }
 
 @Composable
-private fun Header(st: GameState, labels: Boolean, onMenu: () -> Unit) {
+private fun BannerView(b: Banner, anim: TableAnimator, labels: Boolean) {
+    LaunchedEffect(b.id) { delay(6500); if (anim.banner?.id == b.id) anim.banner = null }
+    val density = LocalDensity.current.density
+    val top = ((anim.tableOrigin.y - anim.rootOrigin.y) / density).coerceAtLeast(0f)
+    Column(
+        Modifier.padding(top = top.dp + 6.dp, start = 10.dp, end = 10.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp)).background(Color(0xF2101C17)).border(2.dp, b.color, RoundedCornerShape(14.dp))
+            .clickable { anim.banner = null }.padding(12.dp),
+    ) {
+        Text(b.title, color = b.color, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Text(b.body, color = Palette.Ink, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+        if (b.tiles.isNotEmpty()) {
+            Text(b.tilesLabel, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState())) { for (t in b.tiles) TileView(t, 24.dp, labels = labels) }
+        }
+        Text("Tap to close", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun StandingsDialog(vm: GameViewModel, g: Game, onClose: () -> Unit) {
+    val st = g.state
+    val rank = g.ranking()
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose) { Text("Close") } },
+        dismissButton = { TextButton({ onClose(); vm.openScoring() }) { Text("How scoring works") } },
+        title = { Text("Scores right now") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                rank.forEachIndexed { i, p ->
+                    val gap = st.players[p].score - st.players[HUMAN].score
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Text("${i + 1}. ${PLAYER_NAMES[p]}${if (p == st.dealer) " (dealer)" else ""}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(fmt(st.players[p].score), fontWeight = FontWeight.Bold)
+                        Text(if (p == HUMAN) "" else if (gap > 0) "  +${fmt(gap)}" else "  ${fmt(gap)}", color = if (gap > 0) Palette.Bad else Palette.Good, modifier = Modifier.width(70.dp), textAlign = TextAlign.End)
+                    }
+                }
+                Text("+/− is how far each player is ahead of or behind you.", fontSize = 12.sp, color = Palette.InkDim)
+                if (st.riichiSticks > 0 || st.honba > 0) {
+                    Text("On the table: ${st.riichiSticks} riichi stick${if (st.riichiSticks == 1) "" else "s"} (${fmt(st.riichiSticks * 1000)}) and ${st.honba} repeat counter${if (st.honba == 1) "" else "s"} (+${300 * st.honba}). The next winner collects all of it on top of their hand's value.",
+                        fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+                val ahead = rank.filter { st.players[it].score > st.players[HUMAN].score }
+                for (p in ahead) {
+                    Text("To pass ${PLAYER_NAMES[p]} in one hand you need about:", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                    for (l in ScoreMath.toOvertake(st, HUMAN, p, PLAYER_NAMES)) Text("• $l", fontSize = 13.sp)
+                }
+                if (ahead.isEmpty()) Text("Nobody is ahead of you. Stay there by not dealing in to big hands.", fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+        },
+    )
+}
+
+@Composable
+private fun Header(st: GameState, labels: Boolean, onScores: () -> Unit, onMenu: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(38.dp).background(Palette.FeltDark).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -115,6 +176,8 @@ private fun Header(st: GameState, labels: Boolean, onMenu: () -> Unit) {
         for (ind in st.revealedDora) TileView(Tiles.doraFor(ind), 22.dp, labels = labels)
         Spacer(Modifier.width(10.dp))
         Text("Repeats ${st.honba} · Riichi bets ${st.riichiSticks}", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("Scores", color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.FeltLight).clickable(onClick = onScores).padding(horizontal = 10.dp, vertical = 4.dp))
         Text("☰", color = Palette.Ink, fontSize = 24.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu).padding(horizontal = 8.dp))
     }
 }
@@ -165,6 +228,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
         else -> -1
     }
     val danger = if (shown != null) vm.coach?.danger else null
+    val unseen = if (vm.tutorLevel == TutorLevel.FULL) Analysis.unseen(st, HUMAN) else null
     val pending = pendingFor(st, anim.shown)
     val hand = pl.hand
     val hasDrawn = pl.drawn >= 0 && hand.isNotEmpty()
@@ -177,10 +241,9 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 color = if (acts.isNotEmpty()) Palette.Gold else Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             )
             if (pl.riichi) Text("  RIICHI", color = Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            if (danger != null) {
-                Spacer(Modifier.weight(1f))
-                Text("bars = danger vs riichi", color = Palette.InkDim, fontSize = 11.sp)
-            }
+            Spacer(Modifier.weight(1f))
+            if (danger != null) Text("bar = danger vs riichi  ", color = Palette.InkDim, fontSize = 11.sp)
+            if (unseen != null) Text("×n = copies still hidden", color = Palette.InkDim, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
             hand.forEachIndexed { i, t ->
@@ -207,6 +270,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                     val d = danger?.get(t)
                     Box(Modifier.padding(top = 2.dp).size(tileW * .7f, 4.dp).clip(RoundedCornerShape(2.dp))
                         .background(if (d == null) Color.Transparent else dangerColor(d)))
+                    if (unseen != null) Text("×${unseen[t]}", color = if (unseen[t] == 0) Palette.Bad else Palette.InkDim, fontSize = 10.sp, lineHeight = 11.sp)
                 }
             }
         }
@@ -277,17 +341,24 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
     }
     val tabs = buildList {
         add(0 to "Move")
-        if (info != null && info.plans.isNotEmpty()) add(1 to "Hand plan")
-        if (info != null && info.rows.isNotEmpty()) add(2 to "Compare")
-        if (info != null && info.safety.isNotEmpty()) add(3 to "Safety")
+        if (shown != null && info != null && info.plans.isNotEmpty()) add(1 to "Hand plan")
+        if (shown != null && info != null && info.rows.isNotEmpty()) add(2 to "Compare")
+        if (shown != null && info != null && info.safety.isNotEmpty()) add(3 to "Safety")
+        if (vm.tutorLevel != TutorLevel.OFF) { add(4 to "Read opponents"); add(5 to "Tiles left") }
     }
     val tab = if (tabs.any { it.first == vm.tutorTab }) vm.tutorTab else 0
     Column(
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
     ) {
-        if (shown != null && tabs.size > 1) {
+        if (tabs.size > 1) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (vm.autoPlay) "Auto ■" else "Auto ▶", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    color = if (vm.autoPlay) Color.White else Palette.Ink,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (vm.autoPlay) Palette.Bad else Palette.FeltLight)
+                        .clickable { vm.setAuto(!vm.autoPlay) }.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
                 for ((id, label) in tabs) {
                     val on = id == tab
                     Text(
@@ -300,6 +371,12 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
             }
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (tab == 4) { ReadTab(vm, g, v); return@Column }
+            if (tab == 5) { TilesLeftTab(vm, g, v, advice); return@Column }
+            if (vm.autoPlay) {
+                NoteBox("Auto-play is on: the computer is playing your hand with the tutor's best moves. Tap \"Auto ■\" to take over again." +
+                    (vm.autoNote?.let { "\nLast move: $it" } ?: ""), Palette.Bad)
+            }
             if (tab == 0 || shown == null) {
                 for ((l, strategy) in lines) {
                     Text(l, color = if (strategy) Palette.Blue else Palette.InkDim, fontSize = 13.sp, lineHeight = 17.sp,
@@ -367,6 +444,21 @@ private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, in
             Text("Tiles you want: ", color = Palette.InkDim, fontSize = 13.sp)
             for (k in shown.improving) TileView(k, 18.dp, labels = vm.labels)
         }
+    }
+    if (info != null) DrawChance(g, shown.improving, info.shanten)
+    if (info != null && info.values.isNotEmpty()) {
+        Text("If you win, your hand is worth:", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        for (wv in info.values) {
+            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                TileView(wv.tile, 18.dp, labels = vm.labels)
+                Text(
+                    "  " + listOfNotNull(wv.ron?.let { "ron ${fmt(it)}" }, wv.tsumo?.let { "tsumo ${fmt(it)} total" }).joinToString(" · ").ifEmpty { "cannot win" } +
+                        " — ${wv.desc}" + if (wv.withRiichi) " (after declaring riichi)" else "",
+                    color = Palette.Ink, fontSize = 12.sp, lineHeight = 16.sp,
+                )
+            }
+        }
+        Text("Riichi sticks and repeat counters on the table are added on top. Open \"Scores\" to see how this compares with the others.", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp)
     }
     info?.plans?.firstOrNull()?.let { plan ->
         Text("Hand to aim for: ${plan.label}", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -475,8 +567,83 @@ private fun GameMenu(vm: GameViewModel, onClose: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SettingsBlock(vm)
                 Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto-play my hand", color = Palette.Ink, fontSize = 15.sp)
+                        Text("The computer plays your seat with the best moves and explains each one, so you can watch and learn.", color = Palette.InkDim, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Switch(vm.autoPlay, { vm.setAuto(it) })
+                }
                 TextButton({ onClose(); vm.openGlossary() }) { Text("Open the word list and yaku list") }
+                TextButton({ onClose(); vm.openScoring() }) { Text("How scoring works") }
             }
         },
     )
+}
+
+/** "Chance your next draw helps" — teaches that tiles already visible cannot be drawn. */
+@Composable
+private fun DrawChance(g: Game, improving: List<Int>, shanten: Int) {
+    val st = g.state
+    if (improving.isEmpty() || st.players[HUMAN].riichi && shanten != 0) return
+    val unseen = Analysis.unseen(st, HUMAN)
+    val hidden = unseen.sum()
+    val good = improving.distinct().sumOf { unseen[it] }
+    if (hidden == 0) return
+    val p = good.toDouble() / hidden
+    val draws = (st.wall.size + 3) / 4
+    val atLeastOnce = 1 - Math.pow(1 - p, draws.toDouble())
+    val what = if (shanten == 0) "a winning tile" else "a tile that helps"
+    Text(
+        "Chance your next draw is $what: ${(p * 100).toInt()}% ($good of the $hidden tiles you cannot see). " +
+            "Over your ~$draws remaining draws: about ${(atLeastOnce * 100).toInt()}%. Copies already in the discard piles or in your hand can never be drawn, so they don't count.",
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun ReadTab(vm: GameViewModel, g: Game, v: Int) {
+    val reads = remember(v) { (1..3).map { Reader.read(g, HUMAN, it, PLAYER_NAMES) } }
+    Text("Reading the other players", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text("You cannot see their tiles, but their discards and called sets give clues: what they don't need, what they are collecting, and which tiles are safe to give them.",
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+    for (r in reads.sortedByDescending { it.threat }) {
+        val c = when (r.threat) { 2 -> Palette.Bad; 1 -> Palette.Warn; else -> Palette.FeltLight }
+        Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.FeltDark)
+            .border(1.5.dp, c, RoundedCornerShape(10.dp)).padding(8.dp)) {
+            Text("${PLAYER_NAMES[r.seat]}${when (r.threat) { 2 -> " · DANGER"; 1 -> " · watch"; else -> "" }}", color = Palette.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(r.status, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+            for (cl in r.clues) Text("• $cl", color = Palette.Ink, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+            if (r.careful.isNotEmpty()) {
+                Text(if (g.state.players[r.seat].riichi) "Could be what they are waiting for:" else "Tiles they may want:", color = Palette.Bad, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState())) { for (t in r.careful) TileView(t, 20.dp, labels = vm.labels) }
+            }
+            if (r.safe.isNotEmpty()) {
+                Text("Safe against them (already in their discards):", color = Palette.Good, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState())) { for (t in r.safe) TileView(t, 20.dp, labels = vm.labels) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TilesLeftTab(vm: GameViewModel, g: Game, v: Int, advice: Advice?) {
+    val st = g.state
+    val unseen = remember(v) { Analysis.unseen(st, HUMAN) }
+    val want = advice?.improving?.toSet() ?: emptySet()
+    Text("How many of each tile could still come", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text("There are 4 of every tile. The number under each tile counts the copies you cannot see (in the wall or other hands). Tiles in the discard piles, in called sets or in your own hand are already used up. Green outlines are tiles your hand wants.",
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+    Text("Why it matters: waiting on a tile whose copies are mostly visible is hopeless, and a tile with all 4 copies visible can't be anyone's winning tile.",
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 3.dp))
+    for (row in listOf(0 until 9, 9 until 18, 18 until 27, 27 until 34)) {
+        Row(Modifier.padding(top = 6.dp)) {
+            for (k in row) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TileView(k, 30.dp, labels = vm.labels, dim = unseen[k] == 0, outline = if (k in want) Palette.Good else null)
+                    Text("${unseen[k]}", color = when (unseen[k]) { 0 -> Palette.Bad; 1 -> Palette.Warn; else -> Palette.Ink }, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }

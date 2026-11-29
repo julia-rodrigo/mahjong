@@ -274,6 +274,8 @@ class TutorTest {
                 }
                 Tutor.missedWins(g, 0, g.state.events.takeLast(8), names)
                 Tutor.narrate(g.state.events.takeLast(6), 0, names, g.state)
+                for (q in 1..3) Reader.read(g, 0, q, names)
+                for (a in acts) assertTrue(Reader.thought(g, p, a, names).isNotBlank())
                 // mix of sensible and odd play so the tutor sees open hands without yaku too
                 g.act(p, if (rng.nextInt(4) == 0) acts[rng.nextInt(acts.size)] else Ai.decide(g, p, Difficulty.NORMAL, rng))
             }

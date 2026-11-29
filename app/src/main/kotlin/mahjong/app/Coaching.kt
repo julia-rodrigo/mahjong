@@ -9,6 +9,8 @@ import mahjong.engine.Phase
 import mahjong.engine.Planner
 import mahjong.engine.Shanten
 import mahjong.engine.Tutor
+import mahjong.engine.Reader
+import mahjong.engine.WaitValue
 
 /** Everything the tutor panel shows beyond the basic advice. */
 class CoachInfo(
@@ -20,6 +22,8 @@ class CoachInfo(
     val shanten: Int,
     /** Danger of each tile kind in the hand (0..12), or null when nobody is in riichi. */
     val danger: Map<Int, Int>?,
+    /** What the hand would be worth on each winning tile, when it is (or will be) ready. */
+    val values: List<WaitValue>,
 ) {
     companion object {
         fun compute(g: Game): CoachInfo {
@@ -50,7 +54,8 @@ class CoachInfo(
                 val unseen = Analysis.unseen(st, HUMAN)
                 pl.hand.distinct().associateWith { Analysis.danger(st, HUMAN, it, unseen) }
             }
-            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger)
+            val values = if (shanten == 0 && handOk) Reader.waitValues(g, HUMAN, counts, pl.melds) else emptyList()
+            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger, values)
         }
     }
 }

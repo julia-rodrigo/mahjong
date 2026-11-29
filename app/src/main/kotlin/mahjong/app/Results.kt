@@ -1,6 +1,12 @@
 package mahjong.app
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,12 +107,8 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
                     },
                     color = Palette.InkDim, fontSize = 14.sp, lineHeight = 19.sp,
                 )
-                for (p in ready) {
-                    Text(PLAYER_NAMES[p], color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    Row { for (t in r.hands[p]) TileView(t, tile, labels = vm.labels) }
-                    if (st.players[p].melds.isNotEmpty()) Row { for (m in st.players[p].melds) MeldView(m, p, tile, vm.labels, Modifier.padding(end = 4.dp)) }
-                }
             }
+            Card { EveryonesHands(vm, g, tile) }
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Dora  ", color = Palette.InkDim, fontSize = 13.sp)
@@ -117,8 +119,9 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                Text("Where the points went", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 for (p in 0 until 4) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         Text(PLAYER_NAMES[p], color = Palette.Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         val d = r.deltas[p]
                         Text(
@@ -127,6 +130,7 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
                         )
                         Text(fmt(st.players[p].score), color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
+                    for (line in pointLines(st, p)) Text(line, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 Text(
                     if (r.dealerContinues) "${PLAYER_NAMES[st.dealer]} ${if (st.dealer == HUMAN) "stay" else "stays"} dealer and the repeat counter goes up."
@@ -136,7 +140,11 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
             }
             Spacer(Modifier.height(10.dp))
         }
-        BigButton("Continue", vm::nextHand, Modifier.fillMaxWidth().padding(10.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BigButton("Replay & study", { vm.screen = Screen.REPLAY }, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Scoring guide", vm::openScoring, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+        }
+        BigButton("Continue", vm::nextHand, Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
     }
 }
 
@@ -163,5 +171,70 @@ fun GameOverOverlay(vm: GameViewModel, g: Game) {
         BigButton("New game", vm::newGame, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         BigButton("Main menu", vm::quitToHome, Modifier.fillMaxWidth(), color = Palette.FeltLight, textColor = Palette.Ink)
+    }
+}
+
+/** Explains each line of the points table: riichi bets, payments and sticks. */
+private fun pointLines(st: mahjong.engine.GameState, p: Int): List<String> {
+    val r = st.result ?: return emptyList()
+    val pl = st.players[p]
+    val out = ArrayList<String>()
+    if (pl.riichi && !pl.riichiPending) out.add("Riichi bet: −1,000, put on the table when they declared (already taken from the score during the hand).")
+    if (pl.riichi && pl.riichiPending) out.add("Their riichi discard was won on, so the riichi bet was never paid.")
+    for (w in r.wins) {
+        if (w.winner == p) {
+            val hand = w.deltas[p] - w.riichiSticksWon * 1000
+            out.add("Won ${fmt(hand)} for the hand" + (if (w.honba > 0) " (including ${fmt(300 * w.honba)} for repeats)" else "") +
+                (if (w.riichiSticksWon > 0) " + ${fmt(w.riichiSticksWon * 1000)} from ${w.riichiSticksWon} riichi stick${if (w.riichiSticksWon == 1) "" else "s"} on the table${if (pl.riichi && !pl.riichiPending) " (one of them their own)" else ""}." else "."))
+        } else if (w.deltas[p] < 0) {
+            out.add(if (w.loser == p) "Paid ${fmt(-w.deltas[p])} to ${PLAYER_NAMES[w.winner]}: their winning tile was this player's discard, so they pay it all."
+                else "Paid ${fmt(-w.deltas[p])} as their share of ${PLAYER_NAMES[w.winner]}'s tsumo" + (if (p == st.dealer) " (the dealer pays double)." else "."))
+        }
+    }
+    if (r.isDraw && r.deltas[p] != 0) out.add(if (r.deltas[p] > 0) "Was ready at the draw: receives ${fmt(r.deltas[p])}." else "Was not ready at the draw: pays ${fmt(-r.deltas[p])}.")
+    return out
+}
+
+/** Every player's final hand, revealed one after another, with how close each one was. */
+@Composable
+private fun EveryonesHands(vm: GameViewModel, g: Game, tile: Dp) {
+    val st = g.state
+    val r = st.result ?: return
+    Text("Everyone's hands", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text("Study what the others were holding. Open \"Replay & study\" to step through the whole hand and see what each player was thinking.",
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+    val order = (r.wins.map { it.winner } + (0 until 4)).distinct()
+    order.forEachIndexed { i, p ->
+        val reveal = remember(st.handSerial, p) { Animatable(0f) }
+        LaunchedEffect(st.handSerial, p) { delay(250L + 450L * i); reveal.animateTo(1f, tween(400)) }
+        val pl = st.players[p]
+        val hand = r.hands[p].let { h -> if (r.wins.any { it.winner == p && it.loser < 0 }) h else h }
+        val win = r.wins.firstOrNull { it.winner == p }
+        val conc = win?.hand ?: hand
+        val status = when {
+            win != null -> "Won with ${win.score.yaku.joinToString(", ") { it.yaku.english }}"
+            else -> {
+                val c = mahjong.engine.Tiles.counts(conc)
+                val waits = mahjong.engine.Shanten.waits(c, pl.melds.size)
+                val sh = mahjong.engine.Shanten.shanten(c, pl.melds.size)
+                when {
+                    conc.size + pl.melds.size * 3 != 13 -> ""
+                    waits.isNotEmpty() -> "Was ready, waiting on ${waits.joinToString(", ") { Tiles.name(it) }}"
+                    else -> "Was $sh tile${if (sh == 1) "" else "s"} from ready"
+                }
+            }
+        }
+        Column(Modifier.padding(top = 8.dp).graphicsLayer { alpha = reveal.value; translationX = (1f - reveal.value) * 60f }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(PLAYER_NAMES[p], color = if (win != null) Palette.Good else Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (pl.riichi) Text("  RIICHI", color = Palette.Bad, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                for (t in conc.sorted()) TileView(t, tile, labels = vm.labels)
+                if (win != null) { Spacer(Modifier.width(4.dp)); TileView(win.winTile, tile, labels = vm.labels, outline = Palette.Gold) }
+            }
+            if (pl.melds.isNotEmpty()) Row(Modifier.padding(top = 2.dp)) { for (m in pl.melds) MeldView(m, p, tile * .9f, vm.labels, Modifier.padding(end = 4.dp)) }
+            if (status.isNotEmpty()) Text(status, color = Palette.InkDim, fontSize = 12.sp)
+        }
     }
 }

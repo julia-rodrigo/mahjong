@@ -25,6 +25,8 @@ import mahjong.engine.GameConfig
 import mahjong.engine.GameState
 import mahjong.engine.Phase
 import mahjong.engine.Tutor
+import mahjong.engine.Reader
+import mahjong.engine.Tiles
 import java.io.File
 
 enum class TutorLevel(val title: String, val blurb: String) {
@@ -33,7 +35,7 @@ enum class TutorLevel(val title: String, val blurb: String) {
     OFF("Off", "No advice, only a log of what happens."),
 }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)
@@ -79,6 +81,60 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var aiDelay = 850L
     /** Tile animations on the table. Tests turn them off. */
     var animations = true
+    /** When on, the computer plays your hand with the tutor's best moves so you can watch. */
+    var autoPlay by mutableStateOf(false)
+        private set
+    /** Explanation of the last move auto-play made for you. */
+    var autoNote by mutableStateOf<String?>(null)
+        private set
+    /** Every step of the current hand, for the replay after it ends. */
+    val frames = mutableListOf<Frame>()
+    private var framesSerial = -1
+    /** Where the scoring guide's back button returns to. */
+    var scoringFrom = Screen.HOME
+
+    fun setAuto(on: Boolean) {
+        autoPlay = on
+        if (!on) autoNote = null
+        version++
+        if (on) runAi()
+    }
+
+    fun openScoring() { scoringFrom = screen; screen = Screen.SCORING }
+
+    /** Applies an action and records the step for the replay. */
+    private fun doAct(g: Game, p: Int, a: Action, thought: String?) {
+        val st = g.state
+        startFramesIfNeeded(g)
+        val before = st.events.size
+        g.act(p, a)
+        if (st.events.size == before) return
+        val text = Tutor.narrate(st.events.subList(before, st.events.size).toList(), -1, PLAYER_NAMES, st).toMutableList()
+        st.result?.let { r ->
+            if (r.isDraw) text.add("The wall ran out: a draw. Ready: ${(0 until 4).filter { r.tenpai[it] }.joinToString(", ") { PLAYER_NAMES[it] }.ifEmpty { "nobody" }}.")
+            for (w in r.wins) text.add("${PLAYER_NAMES[w.winner]} won by ${if (w.loser < 0) "tsumo" else "ron on ${PLAYER_NAMES[w.loser]}'s ${Tiles.name(w.winTile)}"}: ${Reader.describe(w.score)}, +${fmt(w.deltas[w.winner])}.")
+        }
+        frames.add(Frame.of(st, p, text, if (a == Action.Pass) null else thought))
+    }
+
+    private fun startFramesIfNeeded(g: Game) {
+        val st = g.state
+        if (st.handSerial == framesSerial) return
+        framesSerial = st.handSerial
+        frames.clear()
+        val text = if (st.events.size > 2) "The replay starts here, because this hand was resumed from a save."
+            else "The tiles are dealt. ${PLAYER_NAMES[st.dealer]} ${if (st.dealer == HUMAN) "are" else "is"} the dealer and ${if (st.dealer == HUMAN) "draw" else "draws"} first."
+        frames.add(Frame.of(st, st.dealer, listOf(text), null))
+    }
+
+    /** What the player did, compared with the tutor's suggestion, for the replay. */
+    private fun humanThought(g: Game, a: Action): String {
+        val adv = Tutor.advise(g, HUMAN, PLAYER_NAMES)
+        val mine = Reader.thought(g, HUMAN, a, PLAYER_NAMES).replace("You is", "You are").replace("You's", "Your").replace("You has", "You have")
+        return if (adv?.recommended == null || adv.recommended == a) "$mine (This matched the tutor's advice.)"
+        else "$mine The tutor suggested: ${adv.headline}"
+    }
+
     /** The table's animator, set by the game screen. */
     var animator: TableAnimator? = null
 
@@ -234,7 +290,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         advice()?.let { markTermsSeen(it.terms) }
         commitCoach()
         eventMark = g.state.events.size
-        g.act(HUMAN, a)
+        doAct(g, HUMAN, a, humanThought(g, a))
         resetTurnUi()
         changed()
         runAi()
@@ -271,8 +327,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (st.phase == Phase.RESPOND) {
                     // Computer players answer at once; their answers stay hidden until everyone has decided.
                     val bots = actors.filter { it != HUMAN }
-                    if (bots.isEmpty()) break
-                    for (p in bots) g.act(p, Ai.decide(g, p, difficulty))
+                    if (bots.isEmpty()) {
+                        if (!autoPlay) break
+                        delay(aiDelay * 2)
+                        if (!autoPlay || HUMAN !in g.actors()) continue
+                        val adv = Tutor.advise(g, HUMAN, PLAYER_NAMES)
+                        val a = adv?.recommended ?: g.legalActions(HUMAN).first()
+                        autoNote = adv?.let { "${it.headline} ${it.reason}" }
+                        eventMark = st.events.size
+                        doAct(g, HUMAN, a, humanThought(g, a))
+                        changed()
+                        continue
+                    }
+                    for (p in bots) { val a = Ai.decide(g, p, difficulty); doAct(g, p, a, Reader.thought(g, p, a, PLAYER_NAMES)) }
                     changed()
                     continue
                 }
@@ -280,14 +347,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 if (p == HUMAN) {
                     val acts = g.legalActions(HUMAN)
                     val forced = st.players[HUMAN].riichi && acts.size == 1
-                    if (!forced) break
-                    delay(aiDelay)
+                    if (!forced && !autoPlay) break
+                    delay(if (forced) aiDelay else aiDelay * 2)
+                    if (!forced && (!autoPlay || HUMAN !in g.actors())) continue
+                    val a = if (forced) acts[0] else {
+                        val adv = Tutor.advise(g, HUMAN, PLAYER_NAMES)
+                        autoNote = adv?.let { "${it.headline} ${it.reason}" }
+                        adv?.recommended ?: acts[0]
+                    }
                     eventMark = st.events.size
-                    g.act(HUMAN, acts[0])
+                    doAct(g, HUMAN, a, humanThought(g, a))
                 } else {
                     delay(aiDelay)
                     noteAiMode(g, p)
-                    g.act(p, Ai.decide(g, p, difficulty))
+                    val a = Ai.decide(g, p, difficulty)
+                    doAct(g, p, a, Reader.thought(g, p, a, PLAYER_NAMES))
                 }
                 changed()
             }

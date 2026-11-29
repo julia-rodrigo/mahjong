@@ -87,4 +87,40 @@ class CoachTest {
         println("planner after warm-up: worst ${worst / 1_000_000} ms, average ${total / 140 / 1_000_000} ms")
         assertTrue(worst < 1_500_000_000L)
     }
+
+    @Test fun readingARiichiPlayer() {
+        val g = gameWith("123m456p789s1122z9m")
+        val st = g.state
+        st.players[1].riichi = true
+        st.players[1].discards.add(DiscardInfo(Tiles.parse("4p")[0], false, false))
+        st.players[1].discards.add(DiscardInfo(Tiles.parse("5s")[0], false, true))
+        val r = Reader.read(g, 0, 1, names)
+        assertEquals(2, r.threat)
+        assertTrue(Tiles.parse("4p")[0] in r.safe)
+        assertTrue(r.careful.isNotEmpty() && r.careful.none { it in r.safe })
+        assertTrue(r.status.startsWith("In riichi"))
+    }
+
+    @Test fun readingAnOpenFlush() {
+        val g = gameWith("123m456p789s1122z9m")
+        val st = g.state
+        val pl = st.players[2]
+        pl.melds.add(Meld(MeldType.PON, Tiles.parse("555s"), Tiles.parse("5s")[0], 1))
+        pl.melds.add(Meld(MeldType.CHI, Tiles.parse("789s"), Tiles.parse("7s")[0], 1))
+        val r = Reader.read(g, 0, 2, names)
+        assertTrue(r.clues.any { it.contains("flush") }, r.clues.toString())
+        assertTrue(r.careful.take(3).all { Tiles.suit(it) == 2 }, r.careful.toString())
+    }
+
+    @Test fun waitValuesAndOvertaking() {
+        val g = gameWith("234m456p678s34s99p5z")
+        val vals = Reader.waitValues(g, 0, Tiles.counts(Tiles.parse("234m456p678s34s99p")), emptyList())
+        assertEquals(setOf(Tiles.parse("2s")[0], Tiles.parse("5s")[0]), vals.map { it.tile }.toSet())
+        assertTrue(vals.all { it.ron != null && it.tsumo != null })
+        val st = g.state
+        st.players[1].score = 30000; st.players[0].score = 25000
+        val lines = ScoreMath.toOvertake(st, 0, 1, names)
+        assertTrue(lines.size == 3 && lines[0].startsWith("Ron on Right"), lines.toString())
+        assertEquals(2000, ScoreMath.base(4, 40).base)
+    }
 }

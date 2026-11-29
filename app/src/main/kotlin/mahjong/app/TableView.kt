@@ -258,6 +258,9 @@ class Flight(val kind: Int, val faceDown: Boolean, val from: Rect, val to: Rect,
 
 class Callout(val id: Long, val seat: Int, val text: String, val color: Color)
 
+/** A large notice about something important an opponent just did. */
+class Banner(val id: Long, val seat: Int, val title: String, val body: String, val tilesLabel: String, val tiles: List<Int>, val color: Color)
+
 /** Plays the game's events one by one as animations. */
 class TableAnimator {
     var serial = -1
@@ -265,6 +268,7 @@ class TableAnimator {
     var flight by mutableStateOf<Flight?>(null)
     val progress = Animatable(0f)
     val callouts = mutableStateListOf<Callout>()
+    var banner by mutableStateOf<Banner?>(null)
     var endShown by mutableStateOf(true)
     var nextId = 0L
     /** Number of flights started, for tests. */
@@ -370,12 +374,38 @@ class TableAnimator {
                     toRoot(src.at.box)
                 }
                 myDiscardFrom = null
-                if (e.riichi) callout(e.p, "Riichi!", Palette.Warn)
+                if (e.riichi) {
+                    callout(e.p, "Riichi!", Palette.Warn)
+                    if (e.p != HUMAN) {
+                        val r = mahjong.engine.Reader.read(game, HUMAN, e.p, PLAYER_NAMES)
+                        val far = runCatching { mahjong.engine.Shanten.shanten(st.players[HUMAN].counts().also { c -> if (st.players[HUMAN].drawn >= 0) c[st.players[HUMAN].drawn]-- }, st.players[HUMAN].melds.size) }.getOrDefault(0)
+                        banner = Banner(
+                            nextId++, e.p, "${PLAYER_NAMES[e.p]} declared RIICHI!",
+                            "Their hand is ready. They will win the moment their tile appears, from the wall or from anyone's discard, including yours. Their hand is now locked, so they cannot change it." +
+                                if (far >= 2) " You are still far from ready: switch to discarding safe tiles." else " You are close to ready yourself, so you may keep going, but prefer safe tiles when two discards are about equal.",
+                            "100% safe against them (they already discarded these):", r.safe, Palette.Bad,
+                        )
+                    }
+                }
                 fly(Flight(e.tile, false, from, toRoot(slot.box), slot.landscape, slot.faceTurn), (300 * speed).toInt())
             }
             is GameEvent.Called -> {
                 val word = when (e.meld) { MeldType.CHI -> "Chi!"; MeldType.PON -> "Pon!"; else -> "Kan!" }
                 callout(e.p, word, Palette.Blue)
+                if (e.p != HUMAN) {
+                    val r = mahjong.engine.Reader.read(game, HUMAN, e.p, PLAYER_NAMES)
+                    val what = when (e.meld) {
+                        MeldType.CHI -> "CHI on ${PLAYER_NAMES[e.from]}'s ${Tiles.name(e.tile)}"
+                        MeldType.PON -> "PON on ${if (e.from == HUMAN) "your" else PLAYER_NAMES[e.from] + "'s"} ${Tiles.name(e.tile)}"
+                        MeldType.OPEN_KAN -> "KAN on ${if (e.from == HUMAN) "your" else PLAYER_NAMES[e.from] + "'s"} ${Tiles.name(e.tile)}"
+                        MeldType.ADDED_KAN -> "a KAN, adding a fourth ${Tiles.name(e.tile)}"
+                        MeldType.CLOSED_KAN -> "a concealed KAN of ${Tiles.name(e.tile)}"
+                    }
+                    val body = (if (e.meld == MeldType.CLOSED_KAN) "A concealed kan keeps their hand closed. A new dora indicator was revealed." else
+                        "The set is laid face up at their edge of the table and their hand is now open. ") + (r.clues.firstOrNull() ?: "")
+                    banner = Banner(nextId++, e.p, "${PLAYER_NAMES[e.p]} called $what", body,
+                        if (r.careful.isNotEmpty()) "Tiles to be careful with:" else "", r.careful, Palette.Blue)
+                }
                 if (e.meld == MeldType.CLOSED_KAN || e.meld == MeldType.ADDED_KAN) { delay((450 * speed).toLong()); return }
                 var meldIdx = 0
                 var kd = -1
@@ -427,7 +457,7 @@ private fun SeatLabel(st: GameState, seat: Int, twoLine: Boolean, fs: TextUnit) 
     val pl = st.players[seat]
     val active = st.phase == Phase.DISCARD && st.turn == seat
     val wind = st.seatWind(seat) - Tiles.EAST
-    val nameColor = if (active) Palette.Gold else Palette.Ink
+    val nameColor = when { pl.riichi -> Palette.Bad; active -> Palette.Gold; else -> Palette.Ink }
     val chip = @Composable {
         Text(
             "ESWN"[wind].toString(), fontSize = fs, fontWeight = FontWeight.Bold,
@@ -436,10 +466,10 @@ private fun SeatLabel(st: GameState, seat: Int, twoLine: Boolean, fs: TextUnit) 
         )
     }
     val stick = @Composable {
-        if (pl.riichi) Canvas(Modifier.padding(top = 2.dp).size(30.dp, 5.dp)) {
-            drawRoundRect(Color.White, cornerRadius = CornerRadius(size.height / 2))
-            drawCircle(Palette.TileRed, size.height * .38f, center)
-        }
+        if (pl.riichi) Text(
+            "RIICHI", color = Color.White, fontSize = fs, fontWeight = FontWeight.Black, maxLines = 1,
+            modifier = Modifier.padding(top = 1.dp).clip(RoundedCornerShape(4.dp)).background(Palette.TileRed).padding(horizontal = 5.dp),
+        )
     }
     if (twoLine) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

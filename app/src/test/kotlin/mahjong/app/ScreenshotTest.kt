@@ -2,6 +2,8 @@ package mahjong.app
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import mahjong.engine.Action
@@ -36,6 +38,8 @@ class ScreenshotTest {
         shot("02-lesson")
         rule.runOnUiThread { vm.openGlossary() }
         shot("03-glossary")
+        rule.runOnUiThread { vm.openScoring() }
+        shot("20-scoring")
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }
         val taken = HashSet<String>()
         fun once(name: String) { if (taken.add(name)) shot(name) }
@@ -47,6 +51,11 @@ class ScreenshotTest {
             if (st.phase == Phase.GAME_END) break
             if (st.phase == Phase.HAND_END) {
                 once(if (st.result!!.isDraw) "08-draw" else "07-win")
+                if (taken.add("replay")) {
+                    rule.runOnUiThread { vm.screen = Screen.REPLAY }; shot("19-replay")
+                    rule.onNodeWithText("▶").performClick(); rule.onNodeWithText("▶").performClick(); shot("19b-replay-step")
+                    rule.runOnUiThread { vm.screen = Screen.GAME }
+                }
                 rule.runOnUiThread { vm.nextHand() }
                 continue
             }
@@ -70,7 +79,11 @@ class ScreenshotTest {
             if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 4 && rec is Action.Discard && taken.add("tabs")) {
                 rule.runOnUiThread { vm.tutorTab = 1 }; shot("12-plan")
                 rule.runOnUiThread { vm.tutorTab = 2 }; shot("13-compare")
+                rule.runOnUiThread { vm.tutorTab = 4 }; shot("21-read")
+                rule.runOnUiThread { vm.tutorTab = 5 }; shot("22-tiles-left")
                 rule.runOnUiThread { vm.tutorTab = 0 }
+                rule.onNodeWithText("Scores").performClick(); shot("23-standings")
+                rule.onNodeWithText("Close").performClick()
             }
             if (st.phase == Phase.DISCARD && vm.coach?.safety?.isNotEmpty() == true && taken.add("safety")) {
                 rule.runOnUiThread { vm.tutorTab = 3 }; shot("14-safety")
@@ -137,5 +150,17 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue("draw should be flying: shown=${anim.shown} played=${anim.flightsPlayed} flight=${anim.flight?.kind} events=${vm.game!!.state.events.takeLast(6)} phase=${vm.game!!.state.phase} actors=${vm.game!!.actors()}", anim.flight?.faceDown == true)
         rule.onRoot().captureRoboImage("build/shots/17-draw-flight.png")
         assertTrue(anim.flightsPlayed >= before + 2)
+        // let auto-play run until an opponent's riichi or call raises a notification
+        rule.runOnUiThread { vm.setAuto(true) }
+        var n = 0
+        while (anim.banner == null && n++ < 3000) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (vm.game!!.state.phase == Phase.HAND_END) rule.runOnUiThread { vm.nextHand() }
+            if (vm.game!!.state.phase == Phase.GAME_END) break
+        }
+        org.junit.Assert.assertNotNull("a riichi or call should raise a notification", anim.banner)
+        rule.mainClock.advanceTimeBy(50)
+        rule.onRoot().captureRoboImage("build/shots/18-banner.png")
     }
 }

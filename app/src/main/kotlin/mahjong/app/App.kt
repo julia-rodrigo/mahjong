@@ -45,6 +45,8 @@ fun App(vm: GameViewModel) {
                     Screen.LESSON -> LessonScreen(vm)
                     Screen.GAME -> GameScreen(vm)
                     Screen.GLOSSARY -> GlossaryScreen(vm)
+                    Screen.SCORING -> ScoringScreen(vm)
+                    Screen.REPLAY -> ReplayScreen(vm)
                 }
             }
         }
@@ -53,6 +55,8 @@ fun App(vm: GameViewModel) {
         when (vm.screen) {
             Screen.GAME -> vm.quitToHome()
             Screen.GLOSSARY -> vm.screen = vm.glossaryFrom
+            Screen.SCORING -> vm.screen = vm.scoringFrom
+            Screen.REPLAY -> vm.screen = Screen.GAME
             else -> vm.screen = Screen.HOME
         }
     }
@@ -92,8 +96,8 @@ fun SettingsBlock(vm: GameViewModel) {
     Text(vm.tutorLevel.blurb, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Numbers and letters on tiles", color = Palette.Ink, fontSize = 15.sp)
-            Text("So you do not have to read the Chinese characters.", color = Palette.InkDim, fontSize = 13.sp)
+            Text("Corner numbers and letters", color = Palette.Ink, fontSize = 15.sp)
+            Text("A small 1-9, E S W N or Wh G R in each tile's corner, until you can read the tiles.", color = Palette.InkDim, fontSize = 13.sp)
         }
         Switch(vm.labels, vm::setLabelsPref)
     }
@@ -137,6 +141,10 @@ fun HomeScreen(vm: GameViewModel) {
             OutlinedButton(onClick = vm::openGlossary, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(12.dp)) {
                 Text("Words & yaku", fontSize = 15.sp, color = Palette.Ink)
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = vm::openScoring, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Text("How scoring works (with calculator)", fontSize = 15.sp, color = Palette.Ink)
         }
         SectionLabel("OPPONENTS (NEXT NEW GAME)")
         Choice(listOf(Difficulty.EASY to "Easy", Difficulty.NORMAL to "Normal"), vm.difficulty, vm::setDifficultyPref)

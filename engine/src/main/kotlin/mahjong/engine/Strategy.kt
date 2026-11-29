@@ -63,29 +63,28 @@ object Analysis {
     }
 
     /** Danger of discarding [tile]: 0 = cannot deal in, 12 = very risky. Only riichi players count. */
-    fun danger(st: GameState, viewer: Int, tile: Int, unseen: IntArray): Int {
-        var worst = 0
-        for (r in threats(st, viewer)) {
-            val pl = st.players[r]
-            fun safe(k: Int) = k in pl.safeTiles || pl.discards.any { it.tile == k }
-            val d = when {
-                safe(tile) -> 0
-                Tiles.isHonor(tile) -> when (unseen[tile]) { 0 -> 1; 1 -> 2; 2 -> 4; else -> 6 }
-                else -> {
-                    val n = Tiles.num(tile)
-                    val lo = n > 3 && safe(tile - 3)
-                    val hi = n < 7 && safe(tile + 3)
-                    when (n) {
-                        1, 9 -> if (lo || hi) 2 else 6
-                        2, 8 -> if (lo || hi) 3 else 8
-                        3, 7 -> if (lo || hi) 4 else 10
-                        else -> if (lo && hi) 3 else if (lo || hi) 9 else 12
-                    }
+    fun danger(st: GameState, viewer: Int, tile: Int, unseen: IntArray): Int =
+        threats(st, viewer).maxOfOrNull { dangerAgainst(st, it, tile, unseen) } ?: 0
+
+    /** Danger of [tile] against player [r] alone, as if they were in riichi. */
+    fun dangerAgainst(st: GameState, r: Int, tile: Int, unseen: IntArray): Int {
+        val pl = st.players[r]
+        fun safe(k: Int) = k in pl.safeTiles || pl.discards.any { it.tile == k }
+        return when {
+            safe(tile) -> 0
+            Tiles.isHonor(tile) -> when (unseen[tile]) { 0 -> 1; 1 -> 2; 2 -> 4; else -> 6 }
+            else -> {
+                val n = Tiles.num(tile)
+                val lo = n > 3 && safe(tile - 3)
+                val hi = n < 7 && safe(tile + 3)
+                when (n) {
+                    1, 9 -> if (lo || hi) 2 else 6
+                    2, 8 -> if (lo || hi) 3 else 8
+                    3, 7 -> if (lo || hi) 4 else 10
+                    else -> if (lo && hi) 3 else if (lo || hi) 9 else 12
                 }
             }
-            worst = maxOf(worst, d)
         }
-        return worst
     }
 
     /** How little a tile is worth keeping when everything else is equal (higher = throw first). */

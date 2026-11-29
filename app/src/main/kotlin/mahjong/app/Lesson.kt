@@ -102,7 +102,8 @@ fun LessonScreen(vm: GameViewModel) {
                             Caption("Winds: East, South, West, North"); Tiles("1234z", w * 1.4f, labels)
                             Caption("Dragons: White, Green, Red"); Tiles("567z", w * 1.4f, labels)
                             P("The 1s and 9s are called terminals. Winds and dragons together are called honors. Tiles 2 to 8 are simples.")
-                            P(if (labels) "Each tile shows a number or letter on top and its suit underneath. You can switch to traditional tile faces in the options." else "You can turn on numbers and letters on the tiles in the options.")
+                            P("How to read them: characters show a Chinese numeral above the red 萬 sign; for circles and bamboo just count the circles or sticks. Winds and dragons show their Chinese character.")
+                            P(if (labels) "Until you know them by heart, the small number or letter in the top-right corner tells you what each tile is. You can switch it off in the options." else "You can turn on the small number or letter in each tile's corner in the options.")
                         }
                         1 -> {
                             P("Hands are built from sets of three tiles. There are two kinds of set.")

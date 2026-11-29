@@ -42,7 +42,7 @@ import mahjong.engine.Tiles
 
 private val MAN_NUMERALS = "一二三四五六七八九"
 private val HONOR_KANJI = "東南西北白發中"
-private val HONOR_LABELS = arrayOf("E", "S", "W", "N", "Wh", "Gr", "Rd")
+private val HONOR_LABELS = arrayOf("E", "S", "W", "N", "Wh", "G", "R")
 
 private fun suitColor(kind: Int): Color = when {
     kind < 9 -> Palette.TileRed
@@ -147,59 +147,34 @@ fun Modifier.quarterTurns(turns: Int): Modifier {
     }
 }
 
-/** The face of a standing tile: [width] wide, 1.36 x [width] tall, without background. */
+/** The traditional face of a standing tile: [width] wide, 1.36 x [width] tall, without background. */
 @Composable
-private fun PortraitFace(kind: Int, width: Dp, labels: Boolean) {
+private fun PortraitFace(kind: Int, width: Dp) {
     val suit = Tiles.suit(kind)
     val n = Tiles.num(kind)
-    val m = Modifier.size(width, width * 1.36f)
-    if (labels) {
-        Column(m.padding(vertical = width * .05f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-            if (suit < 3) Glyph(n.toString(), width * .6f, suitColor(kind), bold = true)
-            else Glyph(HONOR_LABELS[kind - 27], width * (if (kind >= 31) .44f else .56f), suitColor(kind), bold = true)
-            SuitMark(kind, width)
-        }
-    } else {
-        Box(m, contentAlignment = Alignment.Center) {
-            when {
-                suit == 0 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Glyph(MAN_NUMERALS[n - 1].toString(), width * .5f, Palette.TileInk, bold = true)
-                    Glyph("萬", width * .5f, Palette.TileRed, bold = true)
-                }
-                suit == 1 -> Canvas(Modifier.fillMaxSize().padding(width * .1f)) { drawPin(n) }
-                suit == 2 -> Canvas(Modifier.fillMaxSize().padding(width * .12f)) { drawSou(n) }
-                kind == Tiles.WHITE -> Canvas(Modifier.fillMaxSize().padding(width * .06f)) { drawWhiteDragon() }
-                else -> Glyph(HONOR_KANJI[kind - 27].toString(), width * .72f, suitColor(kind), bold = true)
+    Box(Modifier.size(width, width * 1.36f), contentAlignment = Alignment.Center) {
+        when {
+            suit == 0 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Glyph(MAN_NUMERALS[n - 1].toString(), width * .5f, Palette.TileInk, bold = true)
+                Glyph("萬", width * .52f, Palette.TileRed, bold = true)
             }
+            suit == 1 -> Canvas(Modifier.fillMaxSize().padding(width * .1f)) { drawPin(n) }
+            suit == 2 -> Canvas(Modifier.fillMaxSize().padding(width * .12f)) { drawSou(n) }
+            kind == Tiles.WHITE -> Canvas(Modifier.fillMaxSize().padding(width * .06f)) { drawWhiteDragon() }
+            else -> Glyph(HONOR_KANJI[kind - 27].toString(), width * .72f, suitColor(kind), bold = true)
         }
     }
 }
 
-/** The small suit picture shown under the number in label mode. */
-@Composable
-private fun SuitMark(kind: Int, width: Dp) {
-    val suit = Tiles.suit(kind)
-    when {
-        suit == 0 -> Glyph("萬", width * .4f, Palette.TileRed)
-        suit == 1 -> Canvas(Modifier.size(width * .4f)) {
-            drawCircle(Palette.TileBlue, size.minDimension * .5f)
-            drawCircle(Palette.TileFace, size.minDimension * .24f)
-        }
-        suit == 2 -> Canvas(Modifier.size(width * .22f, width * .42f)) {
-            drawRoundRect(Palette.TileGreen, cornerRadius = CornerRadius(size.width / 2.5f))
-            drawRect(Palette.TileFace, Offset(0f, size.height * .45f), Size(size.width, size.height * .1f))
-        }
-        kind == Tiles.WHITE -> Canvas(Modifier.size(width * .36f, width * .42f)) { drawWhiteDragon() }
-        else -> Glyph(HONOR_KANJI[kind - 27].toString(), width * .4f, suitColor(kind))
-    }
-}
+/** The small index in the top-right corner: "5" for number tiles, "E", "Wh", "G", "R" for honors. */
+fun cornerText(kind: Int): String = if (kind < 27) Tiles.num(kind).toString() else HONOR_LABELS[kind - 27]
 
 /**
  * One mahjong tile, drawn with a little thickness at the bottom.
  * Portrait tiles are [width] x 1.36[width]; with [landscape] the tile lies on its side and is
- * 1.36[width] x [width]. With [labels] on, every tile shows a large Western number or letter with a
- * small picture of its suit, always upright so it stays readable. [faceTurn] turns traditional faces
- * by quarter turns so they face the player who owns them.
+ * 1.36[width] x [width]. Faces are traditional; with [labels] on, a small number or letter in the
+ * top-right corner names the tile. [faceTurn] turns the face by quarter turns so it faces the player
+ * who owns it.
  */
 @Composable
 fun TileView(
@@ -233,15 +208,15 @@ fun TileView(
         }
         face = face.semantics { contentDescription = Tiles.name(kind) }
         Box(face, contentAlignment = Alignment.Center) {
-            when {
-                !landscape -> Box(if (labels) Modifier else Modifier.quarterTurns(if (faceTurn % 2 == 0) faceTurn else 0)) { PortraitFace(kind, width * .96f, labels) }
-                labels -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    if (Tiles.suit(kind) < 3) Glyph(Tiles.num(kind).toString(), width * .62f, suitColor(kind), bold = true)
-                    else Glyph(HONOR_LABELS[kind - 27], width * (if (kind >= 31) .42f else .56f), suitColor(kind), bold = true)
-                    Spacer(Modifier.width(width * .04f))
-                    Box(Modifier.size(width * .42f, width * .8f), contentAlignment = Alignment.Center) { SuitMark(kind, width * .9f) }
+            if (!landscape) {
+                Box(Modifier.quarterTurns(if (faceTurn % 2 == 0) faceTurn else 0)) { PortraitFace(kind, width * .96f) }
+            } else {
+                Box(Modifier.quarterTurns(if (faceTurn % 2 == 1) faceTurn else 1)) { PortraitFace(kind, width * .72f) }
+            }
+            if (labels) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = width * .01f, end = width * .05f)) {
+                    Glyph(cornerText(kind), width * (if (kind == Tiles.WHITE) .24f else .3f), suitColor(kind), bold = true)
                 }
-                else -> Box(Modifier.quarterTurns(if (faceTurn % 2 == 1) faceTurn else 1)) { PortraitFace(kind, width * .7f, false) }
             }
         }
     }

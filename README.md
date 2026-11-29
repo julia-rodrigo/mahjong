@@ -42,7 +42,16 @@ Later versions install over the old one and keep your saved game.
   "Compare" explains why one discard beats the others, and "Safety" explains how safe each tile is
   against a riichi (danger bars also appear under your tiles). The tutor also tells you when its
   advice changes direction and when a computer player switches between attacking and folding.
-- Optional numbers and letters on the tiles.
+- Big notifications when an opponent declares riichi or calls a set, with the tiles that are safe
+  against them or worth being careful with, and a "Read opponents" tab that explains what each
+  player's discards and calls suggest.
+- "Tiles left" tab and copies-left counts under your tiles, with the chance that your next draw
+  helps; hand values when you are ready; live standings with what you need to overtake.
+- Auto-play: the computer plays your hand with the tutor's best moves while you watch.
+- After every hand: everyone's tiles revealed, where each player's points went (riichi bets,
+  payments, sticks), and a step-by-step replay showing what each player was thinking.
+- A scoring guide with a points calculator.
+- Traditional tile faces with an optional small number or letter in the corner.
 - The game is saved after every move and can be resumed.
 
 Left out on purpose to keep the ruleset simple: red fives, abortive draws, nagashi mangan,
