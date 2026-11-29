@@ -49,8 +49,7 @@ fun ExampleCard(e: ExampleHand, labels: Boolean, tile: Dp, details: Boolean, mod
             for (m in e.meldList) MeldView(m, 1, tile * .9f, labels, Modifier.padding(start = 6.dp))
         }
         Text(
-            "Winning tile (gold outline) by ${if (e.tsumo) "self-draw (tsumo)" else "ron"}" +
-                (if (e.riichi) ", after declaring riichi" else "") + (if (e.isDealer) ", won by the dealer" else "") +
+            "Winning tile (gold outline): ${e.situation}" +
                 (if (e.dora.isNotEmpty()) ", dora indicator ${mahjong.engine.Tiles.name(mahjong.engine.Tiles.parse(e.dora)[0])}" else "") + ".",
             color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp),
         )

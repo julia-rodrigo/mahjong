@@ -18,3 +18,17 @@ class ExamplesTest {
         assertTrue(Examples.ofHour(0) === Examples.all[0] && Examples.minutesLeft(0) == 60)
     }
 }
+
+class YakuExamplesTest {
+    @Test fun everyYakuHasAWorkingExample() {
+        for (y in Yaku.entries) {
+            val e = Examples.forYaku(y)
+            assertTrue(e != null, "no example for $y")
+            val s = e.score()
+            assertTrue(s != null && s.yaku.any { it.yaku == y }, "$y example scores ${s?.yaku?.map { it.yaku }}")
+            assertTrue(e.concealed.size + e.meldList.size * 3 == 13, "$y: tile count")
+        }
+        val r = Examples.forYaku(Yaku.RINSHAN)!!.score()!!
+        assertTrue(r.yaku.map { it.yaku }.containsAll(listOf(Yaku.RINSHAN, Yaku.MENZEN_TSUMO)), r.yaku.toString())
+    }
+}

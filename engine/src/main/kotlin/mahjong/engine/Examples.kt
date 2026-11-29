@@ -13,6 +13,14 @@ class ExampleHand(
     val seatWind: Int = Tiles.SOUTH,
     val melds: List<String> = emptyList(),
     val dora: String = "",
+    val doubleRiichi: Boolean = false,
+    val ippatsu: Boolean = false,
+    val haitei: Boolean = false,
+    val houtei: Boolean = false,
+    val rinshan: Boolean = false,
+    val chankan: Boolean = false,
+    val tenhou: Boolean = false,
+    val chiihou: Boolean = false,
     /** How to recognise and build it. */
     val how: String,
     /** The yaku this card is mainly about. */
@@ -27,6 +35,7 @@ class ExampleHand(
             when (kind) {
                 "chi" -> Meld(MeldType.CHI, t.sorted(), t[0], 3)
                 "kan" -> Meld(MeldType.OPEN_KAN, t, t[0], 2)
+                "ckan" -> Meld(MeldType.CLOSED_KAN, t)
                 else -> Meld(MeldType.PON, t, t[0], 2)
             }
         }
@@ -37,9 +46,29 @@ class ExampleHand(
         c[winTile]++
         return Scorer.evaluate(
             c, meldList,
-            WinContext(winTile, tsumo, seatWind, Tiles.EAST, riichi = riichi, doraIndicators = if (dora.isEmpty()) emptyList() else Tiles.parse(dora)),
+            WinContext(
+                winTile, tsumo, seatWind, Tiles.EAST, riichi = riichi || doubleRiichi, doubleRiichi = doubleRiichi, ippatsu = ippatsu,
+                haitei = haitei, houtei = houtei, rinshan = rinshan, chankan = chankan, tenhou = tenhou, chiihou = chiihou,
+                doraIndicators = if (dora.isEmpty()) emptyList() else Tiles.parse(dora),
+            ),
         )
     }
+
+    /** Words describing how the winning tile arrived. */
+    val situation: String
+        get() = listOfNotNull(
+            if (tsumo) "drawn yourself (tsumo)" else "from another player's discard (ron)",
+            "after declaring riichi".takeIf { riichi && !doubleRiichi },
+            "after riichi on your very first discard".takeIf { doubleRiichi },
+            "within one turn of riichi".takeIf { ippatsu },
+            "the very last tile of the wall".takeIf { haitei },
+            "the very last discard of the hand".takeIf { houtei },
+            "the replacement tile drawn after a kan".takeIf { rinshan },
+            "robbed from another player's added kan".takeIf { chankan },
+            "the dealer's very first draw".takeIf { tenhou },
+            "your very first draw".takeIf { chiihou },
+            "won by the dealer".takeIf { isDealer },
+        ).joinToString(", ")
 
     /** Total the winner receives (no repeat counters or riichi sticks). */
     fun points(): Int {
@@ -104,6 +133,62 @@ object Examples {
         ExampleHand("Double East for the dealer", "111z123m456p79s22m", "8s", tsumo = false, seatWind = Tiles.EAST,
             how = "East is both the dealer's seat wind and the round wind, so a triplet of East counts twice.", focus = Yaku.SEAT_WIND),
     )
+
+    /** Extra examples so that every yaku has a picture in the yaku list. */
+    private val more: List<ExampleHand> = listOf(
+        ExampleHand("Double Riichi", "123m456p789s23s55p", "4s", tsumo = false, doubleRiichi = true,
+            how = "Declare riichi on your very first discard, before anyone has called. Worth 2 han instead of 1.", focus = Yaku.DOUBLE_RIICHI),
+        ExampleHand("One Shot (Ippatsu)", "123m456p789s23s55p", "4s", tsumo = false, riichi = true, ippatsu = true,
+            how = "Win within one go-around after declaring riichi, before your next discard and with no calls by anyone.", focus = Yaku.IPPATSU),
+        ExampleHand("Self-Draw (Menzen Tsumo)", "123m456p789s13s55p", "2s", tsumo = true,
+            how = "Draw your winning tile yourself while your hand is closed. A yaku on its own, so a closed hand can always win by tsumo.", focus = Yaku.MENZEN_TSUMO),
+        ExampleHand("White Dragon Triplet", "555z123m456p79s22m", "8s", tsumo = false,
+            how = "Three white dragons are a yaku by themselves, open or closed.", focus = Yaku.YAKUHAI_WHITE),
+        ExampleHand("Green Dragon Triplet", "666z123m456p79s22m", "8s", tsumo = false,
+            how = "Three green dragons are a yaku by themselves, open or closed.", focus = Yaku.YAKUHAI_GREEN),
+        ExampleHand("Round Wind Triplet", "111z123m456p79s22m", "8s", tsumo = false,
+            how = "In the East round, three East winds are a yaku for everyone. (Here you sit South, so only the round wind counts.)", focus = Yaku.ROUND_WIND),
+        ExampleHand("Last Tile Draw (Haitei)", "123m456p789s13s55p", "2s", tsumo = true, haitei = true,
+            how = "Win by drawing the very last tile of the wall. Here it also counts Self-Draw because the hand is closed.", focus = Yaku.HAITEI),
+        ExampleHand("Last Discard (Houtei)", "123m456p789s13s55p", "2s", tsumo = false, houtei = true,
+            how = "Win on the very last discard of the hand, after the wall has run out.", focus = Yaku.HOUTEI),
+        ExampleHand("Tsumo Rinshan Kaihou: win after a kan", "123m456s78s55p", "9s", tsumo = true, rinshan = true, melds = listOf("ckan:9999p"),
+            how = "You declared a kan (here a concealed kan of four 9-pin), took a replacement tile from the dead wall, and it completed your hand. " +
+                "Winning on that replacement tile is Rinshan Kaihou (1 han, \"flower on the mountain\"). You drew it yourself, so it is a tsumo win, and with a closed hand that adds Self-Draw (1 han).",
+            focus = Yaku.RINSHAN),
+        ExampleHand("Robbing a Kan (Chankan)", "123m456p789s13s55p", "2s", tsumo = false, chankan = true,
+            how = "Another player tried to add a fourth 2-sou to their pon to make a kan. 2-sou was your winning tile, so you could take it and win.", focus = Yaku.CHANKAN),
+        ExampleHand("Three-Colour Triplets", "222m222p222s345m9s", "9s", tsumo = false,
+            how = "The same number as a triplet in all three suits. These were built without calling, so they also count as Three Concealed Triplets.", focus = Yaku.SANSHOKU_DOUKOU),
+        ExampleHand("Three Kans", "234s9p", "9p", tsumo = false, melds = listOf("kan:1111m", "kan:5555p", "ckan:7777s"),
+            how = "Three sets of four (kans), open or concealed.", focus = Yaku.SANKANTSU),
+        ExampleHand("All Terminals and Honors", "111m99p11z", "1z", tsumo = false, melds = listOf("pon:999s", "pon:111s"),
+            how = "Every tile is a 1, a 9, a wind or a dragon. It always comes with All Triplets or Seven Pairs.", focus = Yaku.HONROUTOU),
+        ExampleHand("Four Concealed Triplets (yakuman)", "111m999p22s444s77z", "2s", tsumo = true,
+            how = "Four triplets all built without calling. Winning by tsumo keeps the last one concealed too.", focus = Yaku.SUUANKOU),
+        ExampleHand("Little Four Winds (yakuman)", "111z222z333z44z23m", "4m", tsumo = false,
+            how = "Triplets of three winds and a pair of the fourth.", focus = Yaku.SHOUSUUSHII),
+        ExampleHand("Big Four Winds (yakuman)", "111z222z333z444z5m", "5m", tsumo = false,
+            how = "Triplets of all four winds.", focus = Yaku.DAISUUSHII),
+        ExampleHand("All Honors (yakuman)", "111z222z555z66z77z", "6z", tsumo = false,
+            how = "Only winds and dragons.", focus = Yaku.TSUUIISOU),
+        ExampleHand("All Terminals (yakuman)", "111m11p99s", "9s", tsumo = false, melds = listOf("pon:111s", "pon:999p"),
+            how = "Only 1s and 9s.", focus = Yaku.CHINROUTOU),
+        ExampleHand("All Green (yakuman)", "234s234s666s88s66z", "6z", tsumo = false,
+            how = "Only the all-green tiles: 2, 3, 4, 6, 8 of bamboo and the green dragon.", focus = Yaku.RYUUIISOU),
+        ExampleHand("Nine Gates (yakuman)", "1112345678999m", "5m", tsumo = false,
+            how = "1-1-1-2-3-4-5-6-7-8-9-9-9 of one suit, closed, plus one more tile of that suit. Any tile of the suit completes it.", focus = Yaku.CHUUREN),
+        ExampleHand("Four Kans (yakuman)", "3s", "3s", tsumo = false, melds = listOf("kan:1111m", "kan:5555p", "kan:9999s", "ckan:7777z"),
+            how = "Four kans and a pair. The rarest yakuman.", focus = Yaku.SUUKANTSU),
+        ExampleHand("Blessing of Heaven (yakuman)", "123m456p789s23s55p", "4s", tsumo = true, seatWind = Tiles.EAST, tenhou = true,
+            how = "The dealer's starting hand plus their very first draw is already complete.", focus = Yaku.TENHOU),
+        ExampleHand("Blessing of Earth (yakuman)", "123m456p789s23s55p", "4s", tsumo = true, chiihou = true,
+            how = "A non-dealer completes their hand with their very first draw, before anyone has called.", focus = Yaku.CHIIHOU),
+    )
+
+    /** An example hand for each yaku: one made for it, or else one that contains it. */
+    fun forYaku(y: Yaku): ExampleHand? =
+        (all + more).firstOrNull { it.focus == y } ?: (all + more).firstOrNull { e -> e.score()?.yaku?.any { it.yaku == y } == true }
 
     /** The example for the current hour (changes every hour). */
     fun ofHour(millis: Long = System.currentTimeMillis()): ExampleHand = all[((millis / 3_600_000L) % all.size).toInt()]

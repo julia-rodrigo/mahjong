@@ -41,6 +41,8 @@ class ScreenshotTest {
         shot("02-lesson")
         rule.runOnUiThread { vm.openGlossary() }
         shot("03-glossary")
+        rule.onNodeWithText("Yaku (scoring patterns)").performClick()
+        shot("03b-yaku-list")
         rule.runOnUiThread { vm.openScoring() }
         shot("20-scoring")
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }

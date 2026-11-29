@@ -53,6 +53,8 @@ Later versions install over the old one and keep your saved game.
 - After every hand: everyone's tiles revealed, where each player's points went (riichi bets,
   payments, sticks), and a step-by-step replay showing what each player was thinking.
 - A scoring guide with a points calculator.
+- The yaku list shows an example hand for every yaku (tap it for how it scores), including
+  situational ones like Rinshan Kaihou, Haitei and Chankan.
 - After riichi you discard each drawn tile yourself with one tap (an option lets the game do it).
 - Hints never cover the table: the tutor panel folds into a one-line hint bar ("▲ Hide" /
   "▼ Hints"); riichi/call notices and the dealing yaku card appear in the hint area; and the
