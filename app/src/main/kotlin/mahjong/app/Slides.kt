@@ -216,6 +216,11 @@ private val SLIDES: List<Slide> = listOf(
         Example(true, "34m 5m", "Left player discards 5-man: chi 3-4-5", c, mapOf(2 to Palette.Good))
         Example(false, "34m 5m", "Across discards 5-man: no chi", c, mapOf(2 to Palette.Bad))
     },
+    Slide("Calling tiles", "Pon from anyone: turns get skipped", "Chi only works on the player to your left, but pon and kan work on anyone's discard. Play then jumps to you.") { c ->
+        Text("You → Aki → Ren → Sora", color = Palette.Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        Example(true, "55p", "Aki discards 5-pin. Sora holds two 5-pin and calls pon. Sora plays next, so Ren's turn is skipped.", c)
+        Text("If two players want the same tile: a win (ron) comes first, then pon or kan, then chi.", color = Palette.InkDim, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
+    },
     Slide("Calling tiles", "Kan", "Four identical tiles. It counts as a set, and you draw an extra tile.") { c -> Hand("7777s", c) },
     Slide("Calling tiles", "Calling opens your hand", "After chi, pon or an open kan your hand is \"open\". Faster, but you can't riichi, and you still need a yaku.") { c ->
         Hand("234m 678s 99s", c)

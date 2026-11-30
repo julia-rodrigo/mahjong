@@ -49,7 +49,7 @@ class ScreenshotTest {
         shot("02d-slide-swapped")
         rule.onNodeWithText("Next").performClick()
         shot("02e-slide-ready")
-        repeat(11) { rule.onNodeWithText("Next").performClick() }
+        repeat(12) { rule.onNodeWithText("Next").performClick() }
         shot("02f-slide-seats")
         repeat(3) { rule.onNodeWithText("Next").performClick() }
         shot("02g-slide-which-winds")
