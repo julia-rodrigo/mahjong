@@ -147,7 +147,10 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
             BigButton("Scoring", vm::openScoring, Modifier.weight(.85f), color = Palette.FeltLight, textColor = Palette.Ink)
             BigButton("Saved", vm::openCollection, Modifier.weight(.7f), color = Palette.FeltLight, textColor = Palette.Ink)
         }
-        BigButton("Continue", vm::nextHand, Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vm.undoCount > 0) BigButton("↶ Undo", vm::undo, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Continue", vm::nextHand, Modifier.weight(2f))
+        }
     }
 }
 

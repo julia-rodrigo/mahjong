@@ -158,3 +158,30 @@ class BreakdownTest {
         assertTrue(opt.why.contains("optional"), opt.why)
     }
 }
+
+class TargetTest {
+    private fun game(hand: String): Game {
+        val g = Game.create(GameConfig(), kotlin.random.Random(5))
+        val st = g.state
+        st.dealer = 0; st.turn = 0; st.phase = Phase.DISCARD; st.callsMade = true
+        st.players[0].hand.clear(); st.players[0].hand.addAll(Tiles.parse(hand)); st.players[0].drawn = st.players[0].hand.last()
+        return g
+    }
+
+    @Test fun compareCoversEveryTile() {
+        val g = game("234m456p678s19p5s3z4z")
+        val (rows, _) = Coach.compare(g, 0, Tiles.NORTH, listOf("You", "R", "A", "L"))
+        assertEquals(Tiles.parse("234m456p678s19p5s3z4z").distinct().size, rows.size)
+        assertEquals((1..rows.size).toList(), rows.map { it.rank }.sorted())
+        assertTrue(rows.all { it.chance in 0.0..1.0 })
+    }
+
+    @Test fun targetSteersTheDiscard() {
+        // Holding a 9-pin: aiming for All Simples should throw the terminal or honors, never a 2-8 tile
+        val g = game("234m456p678s9p55s3z4z")
+        val t = Coach.targetDiscard(g, 0, "All Simples")
+        assertTrue(t != null)
+        assertTrue(!Tiles.isSimple(t.tile), "should discard a non-simple, got ${Tiles.name(t.tile)}")
+        assertTrue(t.plan.yaku.contains(Yaku.TANYAO))
+    }
+}

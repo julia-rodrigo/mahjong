@@ -40,6 +40,8 @@ enum class TutorLevel(val title: String, val blurb: String) {
     OFF("Off", "No advice, only a log of what happens."),
 }
 
+enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 4 s", 4000L), TAP("Until I tap", 0L), OFF("Don't pause", 6000L) }
+
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
 enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ }
@@ -97,13 +99,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Example hand shown on the start-up screen; null once dismissed. */
     var splashTip by mutableStateOf<ExampleHand?>(Examples.all.random())
-    /** Example hand shown while a new hand is dealt; the computer players wait while it is visible. */
-    var dealTip by mutableStateOf<ExampleHand?>(null)
+    /** At the start of a hand: shows the winning hands your own tiles can make. */
+    var startPanel by mutableStateOf(false)
+    private var startPanelId = 0
 
     fun setSpeedPref(sp: Speed) { speed = sp; aiDelay = sp.delayMs; prefs.edit().putString("speed", sp.name).apply() }
     fun setCallSecondsPref(n: Int) { callSeconds = n; prefs.edit().putInt("callSeconds", n).apply() }
     fun setDealTipsPref(v: Boolean) { dealTips = v; prefs.edit().putBoolean("dealTips", v).apply() }
-    private fun showDealTip() { if (dealTips) dealTip = Examples.all.random() }
+    private fun showDealTip() {
+        if (!dealTips || tutorLevel == TutorLevel.OFF) return
+        startPanel = true
+        val id = ++startPanelId
+        if (noticeMode != NoticeMode.TAP) viewModelScope.launch { delay(7000); if (startPanelId == id) startPanel = false }
+    }
     /** Tile animations on the table. Tests turn them off. */
     var animations = true
     /** When on, the computer plays your hand with the tutor's best moves so you can watch. */
@@ -189,11 +197,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** A notice about an opponent's riichi or call, shown in the hint area. */
     var notice by mutableStateOf<Banner?>(null)
     private var noticeId = 0L
-    /** Pause the game while a notice is showing, until the player taps Continue. */
-    var pauseOnNotices by mutableStateOf(prefs.getBoolean("pauseOnNotices", true))
+    /** What happens while a notice is showing: a short pause, a pause until tapped, or no pause. */
+    var noticeMode by mutableStateOf(runCatching { NoticeMode.valueOf(prefs.getString("noticeMode", "SHORT")!!) }.getOrDefault(NoticeMode.SHORT))
         private set
-    fun setPauseOnNoticesPref(v: Boolean) { pauseOnNotices = v; prefs.edit().putBoolean("pauseOnNotices", v).apply() }
+    fun setNoticeModePref(m: NoticeMode) { noticeMode = m; prefs.edit().putString("noticeMode", m.name).apply() }
     fun dismissNotice() { notice = null }
+
+    private fun scheduleNoticeEnd(id: Long) {
+        if (noticeMode == NoticeMode.TAP) return
+        viewModelScope.launch { delay(noticeMode.ms); if (notice?.id == id) notice = null }
+    }
 
     /** Raises a notice for an opponent's riichi or called set among [events]. */
     private fun noticeFor(g: Game, events: List<GameEvent>) {
@@ -211,6 +224,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                             if (far >= 2) " You are still far from ready: switch to discarding safe tiles." else " You are close to ready too, so you may push on, but prefer safe tiles when two discards are about equal.",
                         "100% safe against them (they already discarded these):", r.safe, Palette.Bad,
                     )
+                    scheduleNoticeEnd(noticeId - 1)
                 }
                 e is GameEvent.Called && e.p != HUMAN -> {
                     val r = Reader.read(g, HUMAN, e.p, PLAYER_NAMES)
@@ -226,6 +240,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         else "The set is laid face up at their edge of the table and their hand is now open. ") + (r.clues.firstOrNull() ?: "")
                     notice = Banner(noticeId++, e.p, "${PLAYER_NAMES[e.p]} called $what", body,
                         if (r.careful.isNotEmpty()) "Tiles to be careful with:" else "", r.careful, Palette.Blue)
+                    scheduleNoticeEnd(noticeId - 1)
                 }
             }
         }
@@ -321,20 +336,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Starts the background analysis when it is the player's decision. */
-    private fun refreshCoach() {
+    private fun refreshCoach(force: Boolean = false) {
         coachJob?.cancel()
         val g = game
         if (g == null || HUMAN !in g.actors()) { coach = null; planNotes = emptyList(); return }
         val st = g.state
+        if (st.handSerial != targetSerial) { target = null; targetSerial = st.handSerial }
         if (st.handSerial != coachSerial) {
             coachSerial = st.handSerial
             prevMode = null; lastFamily = null; announcedFamily = null
         }
         // Work on a copy so the game can move on while the analysis runs.
-        val copy = runCatching { Game(json.decodeFromString(GameState.serializer(), json.encodeToString(GameState.serializer(), st))) }.getOrNull() ?: return
+        val text = runCatching { json.encodeToString(GameState.serializer(), st) }.getOrNull() ?: return
+        if (!force) pushSnapshot(g, text)
+        val copy = runCatching { Game(json.decodeFromString(GameState.serializer(), text)) }.getOrNull() ?: return
         val v = version
+        val tgt = target
         coachJob = viewModelScope.launch {
-            val info = withContext(Dispatchers.Default) { runCatching { CoachInfo.compute(copy) }.getOrNull() } ?: return@launch
+            val info = withContext(Dispatchers.Default) { runCatching { CoachInfo.compute(copy, tgt) }.getOrNull() } ?: return@launch
             if (version != v) return@launch
             coach = info
             val notes = ArrayList<String>()
@@ -346,6 +365,47 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             planNotes = notes
         }
+    }
+
+    /** The kind of hand the player chose to aim for (a yaku name), or null. Reset every hand. */
+    var target by mutableStateOf<String?>(null)
+        private set
+    private var targetSerial = -1
+    fun chooseTarget(family: String?) { target = family; targetSerial = game?.state?.handSerial ?: -1; refreshCoach(force = true) }
+
+    private class Snapshot(val json: String, val frames: Int)
+    private val snapshots = mutableListOf<Snapshot>()
+    private var snapshotSerial = -1
+    /** Number of your earlier decisions you can go back to. */
+    var undoCount by mutableIntStateOf(0)
+        private set
+
+    private fun pushSnapshot(g: Game, text: String) {
+        if (g.state.handSerial != snapshotSerial) { snapshotSerial = g.state.handSerial; snapshots.clear() }
+        if (snapshots.lastOrNull()?.json != text) snapshots.add(Snapshot(text, frames.size))
+        while (snapshots.size > 40) snapshots.removeAt(0)
+        undoCount = snapshots.size - 1
+    }
+
+    /** Goes back to your previous decision in this hand. */
+    fun undo() {
+        val g = game ?: return
+        val cur = json.encodeToString(GameState.serializer(), g.state)
+        if (snapshots.lastOrNull()?.json == cur) snapshots.removeAt(snapshots.size - 1)
+        val snap = snapshots.lastOrNull() ?: return
+        loop?.cancel()
+        notice = null
+        startPanel = false
+        peekTable = false
+        val st = json.decodeFromString(GameState.serializer(), snap.json)
+        game = Game(st)
+        while (frames.size > snap.frames) frames.removeAt(frames.size - 1)
+        savedSerial = -1
+        eventMark = maxOf(0, st.events.size - 3)
+        resetTurnUi()
+        undoCount = snapshots.size - 1
+        changed()
+        runAi()
     }
 
     /** Live picture of the player's own hand, kept up to date after every draw, discard and call. */
@@ -454,7 +514,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loop = viewModelScope.launch {
             while (true) {
                 // Hold the game while a yaku card or a notice is on screen.
-                while (dealTip != null || (notice != null && pauseOnNotices)) delay(100)
+                while (noticeMode != NoticeMode.OFF && (startPanel || notice != null)) delay(100)
                 val g = game ?: break
                 val st = g.state
                 if (st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) break

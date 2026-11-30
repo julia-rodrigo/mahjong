@@ -196,7 +196,41 @@ object Coach {
         val danger: Int,
         val recommended: Boolean,
         val text: String,
+        /** Chance (0..1) that the very next draw improves the hand after this discard. */
+        val chance: Double = 0.0,
+        /** 1 = best discard. */
+        val rank: Int = 0,
     )
+
+    /** What to discard to keep heading for a chosen kind of hand. */
+    class TargetAdvice(val tile: Int, val plan: HandPlan, val bestOverall: HandPlan?)
+
+    /**
+     * The discard that keeps the hand closest to a plan of the chosen [family] (e.g. "All Simples").
+     * Null when no discard leads to such a hand any more.
+     */
+    fun targetDiscard(game: Game, p: Int, family: String): TargetAdvice? {
+        val st = game.state
+        val pl = st.players[p]
+        var best: Pair<Int, HandPlan>? = null
+        var overall: HandPlan? = null
+        for (o in Analysis.discardOptions(game, p)) {
+            val c = pl.counts().also { it[o.tile]-- }
+            val plans = Planner.plans(game, p, c, pl.melds, max = 6)
+            plans.firstOrNull()?.let { top ->
+                val ov = overall
+                if (ov == null || top.needed.size < ov.needed.size || (top.needed.size == ov.needed.size && top.han > ov.han)) overall = top
+            }
+            val m = plans.filter { it.family == family || family in it.label }
+                .minWithOrNull(compareBy<HandPlan>({ it.needed.size }, { -it.chances }, { -it.han })) ?: continue
+            val b = best?.second
+            if (b == null || m.needed.size < b.needed.size || (m.needed.size == b.needed.size && (m.chances > b.chances || (m.chances == b.chances && m.han > b.han)))) best = o.tile to m
+        }
+        val (tile, plan) = best ?: return null
+        val ov = overall
+        val better = ov != null && ov.family != family && (ov.needed.size < plan.needed.size || (ov.needed.size == plan.needed.size && ov.han > plan.han + 1))
+        return TargetAdvice(tile, plan, if (better) ov else null)
+    }
 
     class SafetyRow(val tile: Int, val danger: Int, val why: String)
 
@@ -325,7 +359,8 @@ object Coach {
         val threats = Analysis.threats(st, p)
         val folding = Analysis.shouldFold(st, p, options.first().shanten)
         val rec = options.firstOrNull { it.tile == recommended } ?: options.first()
-        val alts = options.filter { it.tile != rec.tile }.take(3)
+        val alts = options.filter { it.tile != rec.tile }
+        val hidden = unseen.sum().coerceAtLeast(1)
         fun row(o: DiscardOption, isRec: Boolean): DiscardRow {
             val parts = ArrayList<String>()
             if (isRec) parts.add("Suggested.")
@@ -336,7 +371,8 @@ object Coach {
             }
             parts.add(tileNote(st, p, o.tile, counts, unseen))
             if (threats.isNotEmpty()) parts.add("Against the riichi it is ${dangerWord(o.danger)}.")
-            return DiscardRow(o.tile, o.shanten, o.ukeire, reach(o.tile, unseen).first, o.danger, isRec, parts.joinToString(" "))
+            return DiscardRow(o.tile, o.shanten, o.ukeire, reach(o.tile, unseen).first, o.danger, isRec, parts.joinToString(" "),
+                o.ukeire.toDouble() / hidden, options.indexOf(o) + 1)
         }
         val rows = listOf(row(rec, true)) + alts.map { row(it, false) }
 

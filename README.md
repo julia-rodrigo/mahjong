@@ -65,7 +65,12 @@ Later versions install over the old one and keep your saved game.
 - Hints never cover the table: the tutor panel folds into a one-line hint bar ("▲ Hide" /
   "▼ Hints"); riichi/call notices and the dealing yaku card appear in the hint area; and the
   end-of-hand screen has a "Table" button to study the final board.
-- The game pauses while a notice or yaku card is showing, until you tap Continue (switchable).
+- Notices pause the game for a few seconds (tap to continue sooner); "until I tap" and "don't
+  pause" are options.
+- Undo: go back to your earlier decisions in the current hand, even after it has ended.
+- At the start of each hand, see the winning hands your own tiles can make and pick one as a
+  target; the tutor then steers toward it and says when another hand looks better.
+- The Compare tab ranks every tile you could discard, with the chance that your next draw helps.
 - A winning hands collection: every hand anyone wins is saved with its tiles, yaku and points,
   named after its yaku, and can be filtered by category (Riichi, won by tsumo, open hand, ...).
 - Settings for opponent speed and for how long you get to decide on chi/pon/kan (no limit by

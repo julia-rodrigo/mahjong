@@ -24,9 +24,11 @@ class CoachInfo(
     val danger: Map<Int, Int>?,
     /** What the hand would be worth on each winning tile, when it is (or will be) ready. */
     val values: List<WaitValue>,
+    /** Advice for reaching the hand the player chose, if any. */
+    val target: Coach.TargetAdvice? = null,
 ) {
     companion object {
-        fun compute(g: Game): CoachInfo {
+        fun compute(g: Game, target: String? = null): CoachInfo {
             val st = g.state
             val pl = st.players[HUMAN]
             val adv = Tutor.advise(g, HUMAN, PLAYER_NAMES)
@@ -55,7 +57,8 @@ class CoachInfo(
                 pl.hand.distinct().associateWith { Analysis.danger(st, HUMAN, it, unseen) }
             }
             val values = if (shanten == 0 && handOk) Reader.waitValues(g, HUMAN, counts, pl.melds) else emptyList()
-            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger, values)
+            val tAdvice = if (target != null && myTurn && !pl.riichi) runCatching { Coach.targetDiscard(g, HUMAN, target) }.getOrNull() else null
+            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger, values, tAdvice)
         }
     }
 }

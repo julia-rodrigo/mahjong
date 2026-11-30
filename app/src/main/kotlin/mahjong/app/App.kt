@@ -107,18 +107,15 @@ fun SettingsBlock(vm: GameViewModel) {
     )
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Yaku cards while dealing", color = Palette.Ink, fontSize = 15.sp)
-            Text("An example winning hand to memorise at the start of each hand.", color = Palette.InkDim, fontSize = 13.sp)
+            Text("Show my possible hands at the start", color = Palette.Ink, fontSize = 15.sp)
+            Text("When a hand is dealt, see which winning hands your tiles can make and pick one to aim for.", color = Palette.InkDim, fontSize = 13.sp)
         }
         Switch(vm.dealTips, vm::setDealTipsPref)
     }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Pause on riichi and calls", color = Palette.Ink, fontSize = 15.sp)
-            Text("When an opponent declares riichi or calls a set, the game stops and explains it until you tap Continue.", color = Palette.InkDim, fontSize = 13.sp)
-        }
-        Switch(vm.pauseOnNotices, vm::setPauseOnNoticesPref)
-    }
+    SectionLabel("WHEN SOMEONE DECLARES RIICHI OR CALLS")
+    Choice(NoticeMode.entries.map { it to it.title }, vm.noticeMode, vm::setNoticeModePref)
+    Text("A notice explains what happened. The game waits a few seconds (tap it to carry on sooner), waits for your tap, or keeps going.",
+        color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Discard automatically after riichi", color = Palette.Ink, fontSize = 15.sp)

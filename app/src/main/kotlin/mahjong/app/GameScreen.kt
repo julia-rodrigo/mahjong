@@ -91,10 +91,9 @@ fun GameScreen(vm: GameViewModel) {
             // Notices and yaku cards take the place of the hints, so they never cover the table.
             val slot = if (vm.tutorCollapsed) Modifier.heightIn(max = 170.dp) else Modifier.weight(1f)
             val notice = vm.notice
-            val deal = vm.dealTip
             when {
                 notice != null -> key(notice.id) { NoticePanel(vm, notice, slot) }
-                deal != null -> DealPanel(vm, deal, st.handName, slot)
+                vm.startPanel -> StartPanel(vm, st.handName, slot)
                 vm.tutorCollapsed -> HintBar(vm, g, v, advice, shown, Modifier)
                 else -> TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
             }
@@ -130,10 +129,12 @@ fun GameScreen(vm: GameViewModel) {
 /** An opponent's riichi or call, shown in the hint area. The game waits for Continue (unless pausing is switched off). */
 @Composable
 private fun NoticePanel(vm: GameViewModel, b: Banner, modifier: Modifier) {
-    if (!vm.pauseOnNotices) LaunchedEffect(b.id) { delay(6000); if (vm.notice?.id == b.id) vm.dismissNotice() }
+    var left by remember { mutableStateOf((vm.noticeMode.ms / 1000).toInt()) }
+    if (vm.noticeMode != NoticeMode.TAP) LaunchedEffect(b.id) { while (left > 0) { delay(1000); left-- } }
     Column(
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel).border(2.dp, b.color, RoundedCornerShape(12.dp)),
+            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel).border(2.dp, b.color, RoundedCornerShape(12.dp))
+            .clickable { vm.dismissNotice() },
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(b.title, color = b.color, fontSize = 18.sp, fontWeight = FontWeight.Black)
@@ -144,7 +145,11 @@ private fun NoticePanel(vm: GameViewModel, b: Banner, modifier: Modifier) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (vm.pauseOnNotices) "Game paused · details in \"Read opponents\"" else "Details in \"Read opponents\"",
+            Text(when (vm.noticeMode) {
+                    NoticeMode.TAP -> "Game paused · tap to continue"
+                    NoticeMode.SHORT -> "Continuing in $left s · tap to continue now"
+                    NoticeMode.OFF -> "Details in \"Read opponents\""
+                },
                 color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
             Text("Continue ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Gold).clickable { vm.dismissNotice() }.padding(horizontal = 14.dp, vertical = 6.dp))
@@ -152,22 +157,21 @@ private fun NoticePanel(vm: GameViewModel, b: Banner, modifier: Modifier) {
     }
 }
 
-/** The yaku card shown while a hand is dealt, in the hint area. The computer players wait for it. */
+/** At the start of a hand: the winning hands your own tiles can make. Pick one to aim for. */
 @Composable
-private fun DealPanel(vm: GameViewModel, e: mahjong.engine.ExampleHand, handName: String, modifier: Modifier) {
+private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
+            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel).clickable { vm.startPanel = false },
     ) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp)) {
-            Text("Dealing $handName · a yaku to remember", color = Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
-            ExampleCard(e, vm.labels, 20.dp, details = false)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text("$handName: your starting hand", color = Palette.Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("These are the winning hands your tiles could become. Tap \"Aim for this\" to make one your target.", color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+            if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            HandNowSection(vm, null)
         }
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("The hand starts when you tap", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("Start the hand ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Gold).clickable { vm.dealTip = null }.padding(horizontal = 14.dp, vertical = 6.dp))
-        }
+        Text(if (vm.noticeMode == NoticeMode.TAP) "Tap to start the hand" else "The hand starts in a few seconds · tap to start now",
+            color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
     }
 }
 
@@ -274,6 +278,8 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
     val hand = pl.hand
     val hasDrawn = pl.drawn >= 0 && hand.isNotEmpty()
     val recIndex = hand.lastIndexOf(recTile)
+    val targetTile = if (shown != null && !vm.riichiMode) vm.coach?.target?.tile ?: -1 else -1
+    val targetIndex = if (targetTile != recTile) hand.lastIndexOf(targetTile) else -1
     Column(Modifier.fillMaxWidth().background(Palette.FeltDark).padding(top = 4.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val wind = st.seatWind(HUMAN) - Tiles.EAST
@@ -306,7 +312,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                     TileView(
                         t, tileW, labels = vm.labels,
                         dim = acts.isNotEmpty() && !canTap,
-                        outline = when { selected -> Palette.Gold; i == recIndex -> Palette.Good; else -> null },
+                        outline = when { selected -> Palette.Gold; i == recIndex -> Palette.Good; i == targetIndex -> Palette.Blue; else -> null },
                     )
                     val d = danger?.get(t)
                     Box(Modifier.padding(top = 2.dp).size(tileW * .7f, 4.dp).clip(RoundedCornerShape(2.dp))
@@ -415,6 +421,11 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
     ) {
         run {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (vm.undoCount > 0) Text(
+                    "↶ Undo", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
+                        .clickable { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
                 Text(
                     "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
@@ -505,7 +516,12 @@ private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, in
         val note = Tutor.discardNote(g, HUMAN, vm.selectedTile, PLAYER_NAMES)
         if (note != null) Note("You picked ${Tiles.name(vm.selectedTile)}. $note Tap it again to discard it anyway.", Palette.Warn)
         else Note("Tap ${Tiles.name(vm.selectedTile)} again to discard it.", Palette.Good)
+        info?.rows?.firstOrNull { it.tile == vm.selectedTile }?.let { r ->
+            Text("${Tiles.name(r.tile)} ranks #${r.rank} of ${info.rows.size} · ${r.ukeire} useful tiles · next draw helps ${"%.0f".format(r.chance * 100)}%. See \"Compare\" for every tile.",
+                color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
+    TargetBox(vm, info)
     if (shown.status.isNotEmpty()) Text(shown.status, color = Palette.InkDim, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp))
     if (shown.improving.isNotEmpty() && shown.improving.size <= 12) {
         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -577,6 +593,7 @@ private fun PlanTab(vm: GameViewModel, info: CoachInfo?) {
                 color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp,
             )
             PlanTiles(plan, vm.labels, 20.dp)
+            TargetChip(vm, plan)
             val why = when {
                 plan.needsRiichi -> "No scoring pattern of its own: keep it closed and declare riichi when it is ready."
                 else -> plan.yaku.joinToString(" ") { "${it.english}: ${it.desc}" }
@@ -587,22 +604,46 @@ private fun PlanTab(vm: GameViewModel, info: CoachInfo?) {
 }
 
 @Composable
-private fun CompareTab(vm: GameViewModel, info: CoachInfo?) {
-    val i = info ?: return
-    Text("Why this discard and not another?", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    Text(i.summary, color = Palette.Ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-    for (r in i.rows) {
-        Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.FeltDark).padding(8.dp)) {
-            TileView(r.tile, 26.dp, labels = vm.labels, outline = if (r.recommended) Palette.Good else null)
-            Column(Modifier.padding(start = 8.dp)) {
+private fun CompareRow(vm: GameViewModel, r: mahjong.engine.Coach.DiscardRow, selected: Boolean, best: mahjong.engine.Coach.DiscardRow?) {
+    val border = when { selected -> Palette.Gold; r.recommended -> Palette.Good; else -> Color.Transparent }
+    Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.FeltDark)
+        .border(2.dp, border, RoundedCornerShape(10.dp)).clickable { vm.selectedTile = r.tile }.padding(8.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("#${r.rank}", color = if (r.rank == 1) Palette.Good else Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            TileView(r.tile, 26.dp, labels = vm.labels)
+        }
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(
+                "${if (selected) "Your pick: " else ""}${Tiles.name(r.tile)} · ${if (r.shanten <= 0) "ready" else "${r.shanten} away"} · ${r.ukeire} useful tiles · next draw helps ${"%.0f".format(r.chance * 100)}%",
+                color = if (r.recommended) Palette.Good else Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(r.text, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+            if (selected && best != null && best.tile != r.tile) {
                 Text(
-                    "${if (r.recommended) "Discard ${Tiles.name(r.tile)}" else "If you discard ${Tiles.name(r.tile)}"} · ${if (r.shanten <= 0) "ready" else "${r.shanten} away"} · ${r.ukeire} useful tiles",
-                    color = if (r.recommended) Palette.Good else Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    "Compared with ${Tiles.name(best.tile)} (#1): " + when {
+                        r.shanten > best.shanten -> "it puts you ${r.shanten - best.shanten} step${if (r.shanten - best.shanten == 1) "" else "s"} further from ready."
+                        r.ukeire < best.ukeire -> "${best.ukeire - r.ukeire} fewer tiles would help you (${"%.0f".format(r.chance * 100)}% vs ${"%.0f".format(best.chance * 100)}% on the next draw)."
+                        r.danger > best.danger -> "it is riskier against the riichi."
+                        else -> "almost the same; either is fine."
+                    },
+                    color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp),
                 )
-                Text(r.text, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
     }
+}
+
+@Composable
+private fun CompareTab(vm: GameViewModel, info: CoachInfo?) {
+    val i = info ?: return
+    val best = i.rows.minByOrNull { it.rank }
+    Text("Every possible discard, best first", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text("\"Useful tiles\" counts only copies you cannot see; tiles already in the discard piles can never come. Tap a row, or a tile in your hand, to compare it with the best one.",
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+    Text(i.summary, color = Palette.Ink, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+    val sel = i.rows.firstOrNull { it.tile == vm.selectedTile }
+    if (sel != null) CompareRow(vm, sel, true, best)
+    for (r in i.rows.sortedBy { it.rank }) if (r !== sel) CompareRow(vm, r, false, best)
 }
 
 @Composable
@@ -732,6 +773,8 @@ private fun HintBar(vm: GameViewModel, g: Game, v: Int, advice: Advice?, shown: 
         ) {
             Text(text, color = if (shown != null) Palette.Good else Palette.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (vm.undoCount > 0) Text("↶ Undo", color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight).clickable { vm.undo() }.padding(horizontal = 8.dp, vertical = 3.dp))
             Text("▼ Hints", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
         }
         val plan = vm.coach?.plans?.firstOrNull() ?: vm.handNow?.plans?.firstOrNull()
@@ -784,8 +827,46 @@ private fun HandNowSection(vm: GameViewModel, info: CoachInfo?) {
                 Text("${plan.label} · need ${plan.needed.size}: ${plan.needed.distinct().joinToString(", ") { Tiles.name(it) }} · ~${plan.han} han",
                     color = Palette.Ink, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 PlanTiles(plan, vm.labels, 15.dp)
+                TargetChip(vm, plan)
             }
             Text("This updates every time you draw, discard or call a tile.", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
+}
+
+/** Shows the player's chosen target hand and how to keep heading for it. */
+@Composable
+private fun TargetBox(vm: GameViewModel, info: CoachInfo?) {
+    val t = vm.target ?: return
+    val ta = info?.target
+    Column(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Blue.copy(alpha = .14f))
+        .border(1.dp, Palette.Blue, RoundedCornerShape(10.dp)).padding(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Your target: $t", color = Palette.Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Clear", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.clickable { vm.chooseTarget(null) }.padding(4.dp))
+        }
+        when {
+            info == null -> Text("Thinking…", color = Palette.InkDim, fontSize = 12.sp)
+            ta == null && info.rows.isNotEmpty() -> Text("Your tiles can no longer make this hand. Pick a new target in \"Hand plan\".", color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp)
+            ta != null -> {
+                Text("To keep heading for it, discard ${Tiles.name(ta.tile)} (blue outline). You would still need ${ta.plan.needed.distinct().joinToString(", ") { Tiles.name(it) }}.",
+                    color = Palette.Ink, fontSize = 12.sp, lineHeight = 16.sp)
+                ta.bestOverall?.let { b ->
+                    Text("Tip: ${b.label} looks even better right now (needs ${b.needed.size} vs ${ta.plan.needed.size}, about ${b.han} han).",
+                        color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text("Switch to ${b.family}", color = Color(0xFF2A2000), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Gold).clickable { vm.chooseTarget(b.family) }.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+        }
+    }
+}
+
+/** "Aim for this" / "✓ Target" chip for a planned hand. */
+@Composable
+fun TargetChip(vm: GameViewModel, plan: HandPlan) {
+    val on = vm.target == plan.family
+    Text(if (on) "✓ Target" else "Aim for this", color = if (on) Color.White else Color(0xFF2A2000), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.Blue else Palette.Gold)
+            .clickable { vm.chooseTarget(if (on) null else plan.family) }.padding(horizontal = 10.dp, vertical = 4.dp))
 }

@@ -67,8 +67,10 @@ class ScreenshotTest {
             shot(name + "-answered")
         }
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }
-        shot("24-deal-tip")
-        rule.runOnUiThread { vm.dealTip = null; vm.setDealTipsPref(false) }
+        var wh = 0
+        while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
+        shot("24-start-panel")
+        rule.runOnUiThread { vm.startPanel = false; vm.setDealTipsPref(false) }
         val taken = HashSet<String>()
         fun once(name: String) { if (taken.add(name)) shot(name) }
         var steps = 0
@@ -117,7 +119,31 @@ class ScreenshotTest {
                 st.players[1].riichi || st.players[2].riichi || st.players[3].riichi -> once("09-defence")
                 st.players[HUMAN].discards.size == 3 -> once("04-turn")
             }
+            if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 3 && rec is Action.Discard && !st.players[HUMAN].riichi && taken.add("undo")) {
+                // undo: act, then go back to this very decision
+                val before = st.players[HUMAN].hand.toList()
+                rule.runOnUiThread { vm.humanAct(rec) }
+                rule.waitForIdle()
+                rule.runOnUiThread { vm.undo() }
+                rule.waitForIdle()
+                val now = vm.game!!.state
+                assertEquals("undo restores the hand", before, now.players[HUMAN].hand.toList())
+                assertTrue("undo returns to our decision", now.phase == Phase.DISCARD && now.turn == HUMAN)
+                continue
+            }
             if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 4 && rec is Action.Discard && taken.add("tabs")) {
+                // pick a target hand and select a tile to compare
+                val plan = vm.coach?.plans?.firstOrNull()
+                if (plan != null) {
+                    rule.runOnUiThread { vm.chooseTarget(plan.family) }
+                    var tw = 0
+                    while (vm.coach?.target == null && tw++ < 300) { Thread.sleep(5); rule.waitForIdle() }
+                    shot("36-target")
+                }
+                val other = g.legalActions(HUMAN).filterIsInstance<Action.Discard>().last().tile
+                rule.runOnUiThread { vm.selectedTile = other; vm.tutorTab = 2 }
+                shot("37-compare-all")
+                rule.runOnUiThread { vm.selectedTile = -1; vm.chooseTarget(null) }
                 rule.runOnUiThread { vm.tutorTab = 1 }; shot("12-plan")
                 rule.runOnUiThread { vm.tutorTab = 2 }; shot("13-compare")
                 rule.runOnUiThread { vm.setTutorCollapsedPref(true) }; shot("27-collapsed")
@@ -178,7 +204,7 @@ class ScreenshotTest {
 
     @Test fun animationFrames() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
-        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false) }
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.startPanel = false }
         vm.aiDelay = 850
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { vm.finishLesson(); vm.newGame() }
@@ -219,7 +245,7 @@ class ScreenshotTest {
         rule.onRoot().captureRoboImage("build/shots/17-draw-flight.png")
         assertTrue(anim.flightsPlayed >= before + 2)
         // let auto-play run until an opponent's riichi or call raises a notification
-        rule.runOnUiThread { vm.setAuto(true) }
+        rule.runOnUiThread { vm.setNoticeModePref(NoticeMode.TAP); vm.setAuto(true) }
         var n = 0
         while (vm.notice == null && n++ < 3000) {
             rule.mainClock.advanceTimeBy(100)
@@ -243,5 +269,22 @@ class ScreenshotTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         assertTrue("game resumes after Continue", vm.game!!.state.events.size > frozen || vm.game!!.state.phase != Phase.DISCARD || vm.notice != null)
+        // the default short pause carries on by itself
+        rule.runOnUiThread { vm.dismissNotice(); vm.setNoticeModePref(NoticeMode.SHORT) }
+        var m = 0
+        while (vm.notice == null && m++ < 3000 && vm.game!!.state.phase != Phase.GAME_END) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (vm.game!!.state.phase == Phase.HAND_END) rule.runOnUiThread { vm.nextHand() }
+        }
+        if (vm.notice != null) {
+            rule.onRoot().captureRoboImage("build/shots/18c-notice-countdown.png")
+            val shownId = vm.notice!!.id
+            repeat(50) {
+                rule.mainClock.advanceTimeBy(100)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            assertTrue("short notices close by themselves", vm.notice?.id != shownId)
+        }
     }
 }
