@@ -130,6 +130,13 @@ fun SettingsBlock(vm: GameViewModel) {
         }
         Switch(vm.autoRiichiDiscard, vm::setAutoRiichiDiscardPref)
     }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Group my hand into sets", color = Palette.Ink, fontSize = 15.sp)
+            Text("Show your tiles split into sets, pair, almost-sets and loose tiles. You can also switch with the ▦ button by your hand.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.groupHand, vm::setGroupHandPref)
+    }
     SectionLabel("TUTOR")
     Choice(TutorLevel.entries.map { it to it.title }, vm.tutorLevel, vm::setTutorPref)
     Text(vm.tutorLevel.blurb, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))

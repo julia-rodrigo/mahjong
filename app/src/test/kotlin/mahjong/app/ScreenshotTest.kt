@@ -158,6 +158,9 @@ class ScreenshotTest {
                 rule.runOnUiThread { vm.setTutorCollapsedPref(true) }; shot("27-collapsed")
                 rule.runOnUiThread { vm.setTutorCollapsedPref(false) }
                 rule.runOnUiThread { vm.tutorTab = 6 }; shot("38-my-hand")
+                rule.onNodeWithTag("group-toggle").performClick(); shot("40-grouped-hand")
+                assertTrue(vm.groupHand)
+                rule.onNodeWithTag("group-toggle").performClick()
                 rule.runOnUiThread { vm.tutorTab = 4 }; shot("21-read")
                 rule.runOnUiThread { vm.tutorTab = 5 }; shot("22-tiles-left")
                 rule.runOnUiThread { vm.tutorTab = 0 }

@@ -70,6 +70,8 @@ Later versions install over the old one and keep your saved game.
 - Undo: go back to your earlier decisions in the current hand, even after it has ended.
 - At the start of each hand, see the winning hands your own tiles can make and pick one as a
   target; the tutor then steers toward it and says when another hand looks better.
+- A ▦ Group button by your hand (also in the menu and the start-of-hand panel) that shows your
+  tiles split into sets, pair, almost-sets and loose tiles with coloured underlines.
 - A "My hand" tab: ready or how many tiles away, your winning tiles with copies left, furiten
   warnings, and which discards would make you ready.
 - The Compare tab ranks every tile you could discard, with the chance that your next draw helps.

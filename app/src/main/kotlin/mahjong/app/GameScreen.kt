@@ -169,6 +169,10 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text("$handName: your starting hand", color = Palette.Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text("These are the winning hands your tiles could become. Tap \"Aim for this\" to make one your target.", color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Show my hand grouped into sets", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(vm.groupHand, vm::setGroupHandPref)
+            }
             if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             HandNowSection(vm, null)
         }
@@ -297,12 +301,39 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
             if (pl.riichi) Text("  RIICHI", color = Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             if (danger != null) Text("bar = danger vs riichi  ", color = Palette.InkDim, fontSize = 11.sp)
-            if (unseen != null) Text("×n = copies still hidden", color = Palette.InkDim, fontSize = 11.sp)
+            if (unseen != null) Text("×n = copies left  ", color = Palette.InkDim, fontSize = 11.sp)
+            Text(
+                if (vm.groupHand) "≡ Sorted" else "▦ Group", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("group-toggle").clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight)
+                    .clickable { vm.setGroupHandPref(!vm.groupHand) }.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
+        // In grouped mode the hand is shown as sets, pair, almost-sets and loose tiles, with gaps and coloured underlines.
+        val grouped = vm.groupHand
+        val order: List<Pair<Int, Int>> = remember(hand.toList(), grouped, pl.drawn, pl.melds.size) {
+            if (!grouped) hand.indices.map { it to -1 }
+            else {
+                val body = (if (hasDrawn) hand.indices.toList().dropLast(1) else hand.indices.toList()).toMutableList()
+                val b = mahjong.engine.HandBreakdown.of(Tiles.counts(body.map { hand[it] }), pl.melds.size)
+                val groups = b.sets.map { it to 0 } + listOfNotNull(b.pair?.let { it to 1 }) + b.partials.map { it.first to 2 } +
+                    (if (b.loose.isNotEmpty()) listOf(b.loose.sorted() to 3) else emptyList())
+                val out = ArrayList<Pair<Int, Int>>()
+                groups.forEachIndexed { gid, (tiles, type) ->
+                    for (k in tiles) body.firstOrNull { hand[it] == k }?.let { idx -> body.remove(idx); out.add(idx to gid * 4 + type) }
+                }
+                for (idx in body) out.add(idx to 99 * 4 + 3)
+                if (hasDrawn) out.add(hand.size - 1 to -1)
+                out
+            }
+        }
+        val gapCount = if (grouped) order.zipWithNext().count { (a, b) -> a.second != b.second } else 0
+        val tw = if (grouped) tileW * (14.6f / (14.6f + gapCount * .25f)) else tileW
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
-            hand.forEachIndexed { i, t ->
+            order.forEachIndexed { pos, (i, gkey) ->
+                val t = hand[i]
                 val isDrawn = hasDrawn && i == hand.size - 1
-                if (isDrawn) Spacer(Modifier.width(tileW * .3f))
+                if (isDrawn) Spacer(Modifier.width(tw * .3f))
+                else if (grouped && pos > 0 && order[pos - 1].second != gkey) Spacer(Modifier.width(tw * .25f))
                 val selected = vm.selectedTile == t && allowed.isNotEmpty()
                 val canTap = t in allowed
                 val invisible = isDrawn && pending.hideDrawn[HUMAN]
@@ -317,15 +348,25 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     TileView(
-                        t, tileW, labels = vm.labels,
+                        t, tw, labels = vm.labels,
                         dim = acts.isNotEmpty() && !canTap,
                         outline = when { selected -> Palette.Gold; i == recIndex -> Palette.Good; i == targetIndex -> Palette.Blue; else -> null },
                     )
+                    if (grouped) {
+                        val gc = when { gkey < 0 -> Color.Transparent; gkey % 4 == 0 -> Palette.Good; gkey % 4 == 1 -> Palette.Blue; gkey % 4 == 2 -> Palette.Warn; else -> Palette.InkDim.copy(alpha = .4f) }
+                        Box(Modifier.padding(top = 2.dp).size(tw, 3.dp).background(gc))
+                    }
                     val d = danger?.get(t)
-                    Box(Modifier.padding(top = 2.dp).size(tileW * .7f, 4.dp).clip(RoundedCornerShape(2.dp))
+                    Box(Modifier.padding(top = 2.dp).size(tw * .7f, 4.dp).clip(RoundedCornerShape(2.dp))
                         .background(if (d == null) Color.Transparent else dangerColor(d)))
                     if (unseen != null) Text("×${unseen[t]}", color = if (unseen[t] == 0) Palette.Bad else Palette.InkDim, fontSize = 10.sp, lineHeight = 11.sp)
                 }
+            }
+        }
+        if (grouped) Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center) {
+            for ((label, color) in listOf("set" to Palette.Good, "pair" to Palette.Blue, "almost" to Palette.Warn, "loose" to Palette.InkDim)) {
+                Box(Modifier.padding(start = 8.dp, top = 5.dp).size(12.dp, 3.dp).background(color))
+                Text(" $label", color = Palette.InkDim, fontSize = 10.sp)
             }
         }
     }

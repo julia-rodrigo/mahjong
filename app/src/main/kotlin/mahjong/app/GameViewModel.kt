@@ -106,6 +106,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun setSpeedPref(sp: Speed) { speed = sp; aiDelay = sp.delayMs; prefs.edit().putString("speed", sp.name).apply() }
     fun setCallSecondsPref(n: Int) { callSeconds = n; prefs.edit().putInt("callSeconds", n).apply() }
     fun setDealTipsPref(v: Boolean) { dealTips = v; prefs.edit().putBoolean("dealTips", v).apply() }
+    /** Show your hand split into sets, pair, almost-sets and loose tiles instead of one sorted row. */
+    var groupHand by mutableStateOf(prefs.getBoolean("groupHand", false))
+        private set
+    fun setGroupHandPref(v: Boolean) { groupHand = v; prefs.edit().putBoolean("groupHand", v).apply() }
+
     /** Keep the starting-hand panel open, and the game waiting, until the player taps Start. On by default. */
     var startWaits by mutableStateOf(prefs.getBoolean("startWaits", true))
         private set
