@@ -152,7 +152,7 @@ private fun NoticePanel(vm: GameViewModel, b: Banner, modifier: Modifier) {
                     NoticeMode.OFF -> "Details in \"Read opponents\""
                 },
                 color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("Continue ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            Text("Continue ▶", color = Palette.OnGold, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Gold).clickable { vm.dismissNotice() }.padding(horizontal = 14.dp, vertical = 6.dp))
         }
     }
@@ -179,7 +179,7 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (vm.startWaits) "The game waits for you" else "Starts in a few seconds",
                 color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("Start the hand ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            Text("Start the hand ▶", color = Palette.OnGold, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.testTag("start-hand").clip(RoundedCornerShape(16.dp)).background(Palette.Gold)
                     .clickable { vm.startPanel = false }.padding(horizontal = 14.dp, vertical = 8.dp))
         }
@@ -492,7 +492,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                     val on = id == tab
                     Text(
                         label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        color = if (on) Color(0xFF2A2000) else Palette.Ink,
+                        color = if (on) Palette.OnGold else Palette.Ink,
                         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Palette.Gold else Palette.FeltDark)
                             .clickable { vm.tutorTab = id }.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
@@ -906,7 +906,7 @@ private fun TargetBox(vm: GameViewModel, info: CoachInfo?) {
                 ta.bestOverall?.let { b ->
                     Text("Tip: ${b.label} looks even better right now (needs ${b.needed.size} vs ${ta.plan.needed.size}, about ${b.han} han).",
                         color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
-                    Text("Switch to ${b.family}", color = Color(0xFF2A2000), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    Text("Switch to ${b.family}", color = Palette.OnGold, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Gold).clickable { vm.chooseTarget(b.family) }.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
@@ -918,7 +918,7 @@ private fun TargetBox(vm: GameViewModel, info: CoachInfo?) {
 @Composable
 fun TargetChip(vm: GameViewModel, plan: HandPlan) {
     val on = vm.target == plan.family
-    Text(if (on) "✓ Target" else "Aim for this", color = if (on) Color.White else Color(0xFF2A2000), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+    Text(if (on) "✓ Target" else "Aim for this", color = if (on) Color.White else Palette.OnGold, fontSize = 12.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.Blue else Palette.Gold)
             .clickable { vm.chooseTarget(if (on) null else plan.family) }.padding(horizontal = 10.dp, vertical = 4.dp))
 }

@@ -37,6 +37,16 @@ import mahjong.engine.Phase
 
 @Composable
 fun App(vm: GameViewModel) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val light = Palette.current.light
+    androidx.compose.runtime.SideEffect {
+        (view.context as? android.app.Activity)?.window?.let { w ->
+            androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
+    }
     AppTheme {
         Surface(Modifier.fillMaxSize(), color = Palette.Felt) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -84,7 +94,7 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
                     .clickable { onSelect(value) }.padding(vertical = 10.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (on) Color(0xFF2A2000) else Palette.Ink, fontSize = 14.sp,
+                Text(label, color = if (on) Palette.OnGold else Palette.Ink, fontSize = 14.sp,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center)
             }
         }
@@ -98,6 +108,8 @@ fun SectionLabel(text: String) {
 
 @Composable
 fun SettingsBlock(vm: GameViewModel) {
+    SectionLabel("THEME")
+    ThemePicker(vm.themeName, vm::setThemePref)
     SectionLabel("OPPONENT SPEED")
     Choice(Speed.entries.map { it to it.title }, vm.speed, vm::setSpeedPref)
     Text("Slow gives you more time to look at each discard.", color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
@@ -221,7 +233,7 @@ fun HomeScreen(vm: GameViewModel) {
 }
 
 @Composable
-fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Palette.Gold, textColor: Color = Color(0xFF2A2000), starred: Boolean = false) {
+fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = Palette.Gold, textColor: Color = Palette.OnGold, starred: Boolean = false) {
     Button(
         onClick = onClick,
         modifier = modifier.height(52.dp).then(if (starred) Modifier.border(3.dp, Palette.Good, RoundedCornerShape(12.dp)) else Modifier),

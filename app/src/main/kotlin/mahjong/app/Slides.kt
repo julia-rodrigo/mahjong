@@ -93,7 +93,7 @@ private fun Swap(before: String, after: String, index: Int, okBefore: Boolean, o
     val ok = if (swapped) okAfter else okBefore
     Example(ok, if (swapped) after else before, if (swapped) captionAfter else captionBefore, c, mapOf(index to if (ok) Palette.Good else Palette.Bad))
     Text(
-        if (swapped) "↺  Swap back" else "⇄  $button", color = Color(0xFF2A2000), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        if (swapped) "↺  Swap back" else "⇄  $button", color = Palette.OnGold, fontSize = 16.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.testTag("swap").padding(top = 10.dp).clip(RoundedCornerShape(20.dp)).background(Palette.Gold)
             .clickable { swapped = !swapped }.padding(horizontal = 18.dp, vertical = 10.dp),
     )
@@ -365,7 +365,7 @@ private fun SeatDiagram(dealer: Int) {
     fun label(seat: Int) = "${names[seat]}\n${winds[(seat - dealer + 4) % 4]}" + if (seat == dealer) " (dealer)" else ""
     @Composable fun Seat(seat: Int, mod: Modifier) {
         val d = seat == dealer
-        Text(label(seat), color = if (d) Color(0xFF2A2000) else Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        Text(label(seat), color = if (d) Palette.OnGold else Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             modifier = mod.clip(RoundedCornerShape(10.dp)).background(if (d) Palette.Gold else Palette.FeltDark).padding(horizontal = 10.dp, vertical = 6.dp))
     }
     Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(250.dp)) {

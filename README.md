@@ -84,6 +84,8 @@ Later versions install over the old one and keep your saved game.
 - Yaku example cards on the start-up screen and while each hand is dealt, a "hand of the hour" on
   the home screen, and a home-screen widget showing the same hand with its yaku and points.
 - Traditional tile faces with an optional small number or letter in the corner.
+- 10 colour themes, dark and light (Classic green, Soft sage, Midnight blue, Ocean teal, Warm wood,
+  Charcoal, Lavender, Sakura, Sand, Matcha cream).
 - The game is saved after every move and can be resumed.
 
 Left out on purpose to keep the ruleset simple: red fives, abortive draws, nagashi mangan,

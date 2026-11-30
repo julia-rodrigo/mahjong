@@ -90,6 +90,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var eventMark by mutableIntStateOf(0)
         private set
     private var loop: Job? = null
+    /** Colour theme, by name. */
+    var themeName by mutableStateOf(prefs.getString("theme", THEMES[0].name)!!)
+        private set
+    fun setThemePref(t: AppColors) { themeName = t.name; Palette.use(t); prefs.edit().putString("theme", t.name).apply() }
+    init { Palette.use(THEMES.firstOrNull { it.name == themeName } ?: THEMES[0]) }
+
     /** How fast the computer players move. */
     var speed by mutableStateOf(runCatching { Speed.valueOf(prefs.getString("speed", "NORMAL")!!) }.getOrDefault(Speed.NORMAL))
         private set

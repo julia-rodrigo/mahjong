@@ -39,6 +39,11 @@ class ScreenshotTest {
         shot("00-splash")
         rule.runOnUiThread { vm.splashTip = null }
         shot("01-home")
+        for ((i, name) in listOf("Sakura", "Midnight blue", "Sand").withIndex()) {
+            rule.runOnUiThread { vm.setThemePref(THEMES.first { it.name == name }) }
+            shot("45-theme-$i")
+        }
+        rule.runOnUiThread { vm.setThemePref(THEMES[0]) }
         rule.runOnUiThread { vm.screen = Screen.LESSON }
         shot("02-lesson")
         repeat(8) { rule.onNodeWithText("Next").performClick() }
@@ -204,6 +209,11 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.setPlayersPref(2); vm.newGame() }
         rule.runOnUiThread { vm.startPanel = false }
         shot("43-two-players")
+        rule.runOnUiThread { vm.setThemePref(THEMES.first { it.name == "Matcha cream" }) }
+        shot("46-game-light-theme")
+        rule.runOnUiThread { vm.setThemePref(THEMES.first { it.name == "Lavender" }) }
+        shot("47-game-lavender")
+        rule.runOnUiThread { vm.setThemePref(THEMES[0]) }
         rule.runOnUiThread { vm.setPlayersPref(4) }
         // traditional tile faces
         rule.runOnUiThread { vm.setLabelsPref(false); vm.newGame() }

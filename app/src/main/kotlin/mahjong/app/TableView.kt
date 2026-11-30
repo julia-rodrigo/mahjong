@@ -438,7 +438,7 @@ private fun SeatLabel(st: GameState, seat: Int, twoLine: Boolean, fs: TextUnit) 
     val chip = @Composable {
         Text(
             "ESWN"[wind].toString(), fontSize = fs, fontWeight = FontWeight.Bold,
-            color = if (wind == 0) Color(0xFF2A2000) else Palette.Ink,
+            color = if (wind == 0) Palette.OnGold else Palette.Ink,
             modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(if (wind == 0) Palette.Gold else Palette.FeltLight).padding(horizontal = 3.dp),
         )
     }

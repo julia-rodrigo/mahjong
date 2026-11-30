@@ -109,7 +109,7 @@ fun QuizScreen(vm: GameViewModel) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((k, label) in listOf(QuizMaker.Kind.MIXED to "Mixed", QuizMaker.Kind.WAITS to "Winning tile", QuizMaker.Kind.YAKU to "Name the yaku", QuizMaker.Kind.DISCARD to "Best discard")) {
                     val on = k == kind
-                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF2A2000) else Palette.Ink,
+                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Palette.OnGold else Palette.Ink,
                         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Palette.Gold else Palette.FeltDark)
                             .clickable { kind = k; next(k) }.padding(horizontal = 12.dp, vertical = 6.dp))
                 }

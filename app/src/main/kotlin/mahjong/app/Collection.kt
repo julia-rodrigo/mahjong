@@ -107,7 +107,7 @@ class WinStore(private val file: File) {
 @Composable
 private fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
     Text(
-        text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF2A2000) else Palette.Ink,
+        text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Palette.OnGold else Palette.Ink,
         modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Palette.Gold else Palette.FeltDark)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
     )
