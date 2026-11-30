@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import mahjong.engine.Action
@@ -65,11 +66,16 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.openScoring() }
         shot("20-scoring")
         rule.runOnUiThread { vm.screen = Screen.DRILL }
+        shot("41a-level-intro")
+        rule.onNodeWithTag("start-level").performClick()
         shot("41-drill")
         rule.onAllNodesWithTag("drill-tile")[0].performClick()
         rule.onAllNodesWithTag("drill-tile")[0].performClick()
         shot("42-drill-feedback")
+        rule.onNodeWithTag("players-2").performClick()
+        shot("49-level-2-intro")
         rule.onNodeWithTag("players-3").performClick()
+        rule.onNodeWithTag("start-level").performClick()
         var discards = 0
         var guard = 0
         while (discards < 2 && guard++ < 200) {
@@ -83,6 +89,29 @@ class ScreenshotTest {
             if (rule.onAllNodesWithText("New practice hand").fetchSemanticsNodes().isNotEmpty()) break
         }
         shot("48-table-practice")
+        // play the practice hand to the end to reach the "What next?" card
+        guard = 0
+        while (rule.onAllNodesWithTag("add-player").fetchSemanticsNodes().isEmpty() && guard++ < 600) {
+            rule.mainClock.advanceTimeBy(700)
+            rule.waitForIdle()
+            when {
+                rule.onAllNodesWithText("Ron!").fetchSemanticsNodes().isNotEmpty() -> rule.onNodeWithText("Ron!").performClick()
+                rule.onAllNodesWithText("Tsumo!").fetchSemanticsNodes().isNotEmpty() -> rule.onNodeWithText("Tsumo!").performClick()
+                rule.onAllNodesWithText("Hint").fetchSemanticsNodes().isNotEmpty() -> {
+                    val tiles = rule.onAllNodesWithTag("table-tile")
+                    val n = tiles.fetchSemanticsNodes().size
+                    tiles[n - 1].performClick(); tiles[n - 1].performClick()
+                }
+                rule.onAllNodesWithText("Cancel riichi").fetchSemanticsNodes().isEmpty() && rule.onAllNodesWithTag("table-tile").fetchSemanticsNodes().isNotEmpty() &&
+                    rule.onAllNodesWithText("Waiting for the other players…").fetchSemanticsNodes().isEmpty() -> {
+                    val tiles = rule.onAllNodesWithTag("table-tile")
+                    val n = tiles.fetchSemanticsNodes().size
+                    tiles[n - 1].performClick()
+                }
+            }
+        }
+        rule.onNodeWithTag("add-player").performScrollTo()
+        shot("50-what-next")
         assertTrue("practice table reached our turn", discards > 0 || rule.onAllNodesWithText("New practice hand").fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("players-1").performClick()
         rule.runOnUiThread { vm.screen = Screen.QUIZ }

@@ -56,14 +56,63 @@ fun DrillScreen(vm: GameViewModel) {
             TextButton({ vm.screen = Screen.HOME }) { Text("Close") }
         }
         androidx.compose.runtime.key(players) {
-            if (players == 1) SoloDrillView(vm, Modifier.weight(1f)) else TablePractice(vm, players, Modifier.weight(1f))
+            var intro by remember { mutableStateOf(true) }
+            if (intro) LevelIntro(players, Modifier.weight(1f)) { intro = false }
+            else if (players == 1) SoloDrillView(vm, Modifier.weight(1f), onNext = { players = 2 })
+            else TablePractice(vm, players, Modifier.weight(1f), onNext = { if (players < 4) players++ })
         }
+    }
+}
+
+private val LEVELS = listOf(
+    Triple("Just you and the wall", "Draw a tile, discard a tile, and try to make 4 sets and a pair. Every discard is graded, so you learn which tiles to keep.",
+        listOf("Keep tiles that connect with others", "Throw lone winds and dragons early", "Try to finish within 18 draws")),
+    Triple("Aki joins the table", "Now you take turns: you, then Aki. Aki's discards appear in Aki's own pile.",
+        listOf("Tiles Aki throws away are 100% safe against Aki", "They show what Aki does NOT need", "If Aki discards your winning tile, you can call Ron", "Copies in Aki's pile can't be drawn any more")),
+    Triple("Ren joins too", "Three players: more discards to read, and the wall runs out faster.",
+        listOf("Watch two discard piles", "When someone declares riichi, prefer tiles already in their pile", "Fewer draws each: aim for quicker hands")),
+    Triple("The full table", "Four players: this is real riichi mahjong.",
+        listOf("Count tiles across all piles", "Read who is close to winning", "When you're ready, try a real game with calls")),
+)
+
+/** What is new at this practice level. */
+@Composable
+private fun LevelIntro(players: Int, modifier: Modifier, onStart: () -> Unit) {
+    val (title, body, points) = LEVELS[players - 1]
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Text("Level $players of 4", color = Palette.InkDim, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Palette.Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        Text(body, color = Palette.Ink, fontSize = 17.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 10.dp))
+        Text("What to look for", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+        for (p in points) Text("•  $p", color = Palette.Ink, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.padding(top = 14.dp)) {
+            for (seat in 0 until 4) {
+                val here = seat < players
+                Text(if (here) PLAYER_NAMES[seat].substringBefore(" ") else "–", color = if (here) Palette.OnGold else Palette.InkDim, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (here) Palette.Gold else Palette.FeltDark).padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+        }
+        BigButton("Start practising", onStart, Modifier.testTag("start-level").padding(top = 24.dp).fillMaxWidth())
+    }
+}
+
+/** At the end of a practice hand: move up a level, or play a real game at this table size. */
+@Composable
+private fun NextSteps(vm: GameViewModel, players: Int, onNext: () -> Unit, onAgain: () -> Unit) {
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Panel).padding(10.dp)) {
+        Text("What next?", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        BigButton("Practise again with $players player${if (players == 1) "" else "s"}", onAgain, Modifier.padding(top = 6.dp).fillMaxWidth(), color = Palette.FeltLight, textColor = Palette.Ink)
+        if (players < 4) BigButton("Add a player (${players + 1} players)", onNext, Modifier.testTag("add-player").padding(top = 6.dp).fillMaxWidth())
+        if (players >= 2) BigButton("Play a real game with $players players", {
+            vm.setPlayersPref(players); vm.finishLesson(); vm.newGame()
+        }, Modifier.padding(top = 6.dp).fillMaxWidth(), color = Palette.Good, textColor = Palette.OnGold)
+        if (players >= 2) Text("A real game adds chi, pon and kan, points and several hands.", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SoloDrillView(vm: GameViewModel, modifier: Modifier) {
+private fun SoloDrillView(vm: GameViewModel, modifier: Modifier, onNext: () -> Unit) {
     var drill by remember { mutableStateOf(SoloDrill()) }
     var v by remember { mutableIntStateOf(0) }
     var selected by remember { mutableIntStateOf(-1) }
@@ -111,6 +160,7 @@ private fun SoloDrillView(vm: GameViewModel, modifier: Modifier) {
                         Text("Your best-discard score: ${d.bestCount} of ${d.graded}.", color = Palette.InkDim, fontSize = 13.sp)
                     }
                 }
+                if (d.over) NextSteps(vm, 1, onNext) { drill = SoloDrill(); v++; selected = -1 }
                 d.last?.let { f ->
                     Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
                         .border(2.dp, if (f.isBest) Palette.Good else Palette.Warn, RoundedCornerShape(12.dp)).padding(10.dp)) {
@@ -169,7 +219,7 @@ private class TableFeedback(val tile: Int, val rank: Int, val of: Int, val best:
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TablePractice(vm: GameViewModel, players: Int, modifier: Modifier) {
+private fun TablePractice(vm: GameViewModel, players: Int, modifier: Modifier, onNext: () -> Unit) {
     var game by remember { mutableStateOf(mahjong.engine.Game.create(mahjong.engine.GameConfig(players = players))) }
     var v by remember { mutableIntStateOf(0) }
     var selected by remember { mutableIntStateOf(-1) }
@@ -195,9 +245,9 @@ private fun TablePractice(vm: GameViewModel, players: Int, modifier: Modifier) {
             val actors = g.actors()
             if (st.phase == mahjong.engine.Phase.RESPOND) {
                 for (p in actors.filter { it != HUMAN }) g.act(p, noCalls(p, mahjong.engine.Ai.decide(g, p, mahjong.engine.Difficulty.NORMAL)))
-                if (HUMAN in g.actors() && mahjong.engine.Action.Ron !in g.legalActions(HUMAN)) g.act(HUMAN, mahjong.engine.Action.Pass)
+                if (st.phase == mahjong.engine.Phase.RESPOND && HUMAN in g.actors() && mahjong.engine.Action.Ron !in g.legalActions(HUMAN)) g.act(HUMAN, mahjong.engine.Action.Pass)
                 v++
-                if (HUMAN in g.actors()) break
+                if (st.phase == mahjong.engine.Phase.RESPOND && HUMAN in g.actors()) break
                 continue
             }
             val p = actors.first()
@@ -251,7 +301,8 @@ private fun TablePractice(vm: GameViewModel, players: Int, modifier: Modifier) {
                             for (dd in pl.discards) TileView(dd.tile, tile * .62f, labels = vm.labels, landscape = dd.riichi, faceTurn = 1)
                         }
                         if (st.phase == mahjong.engine.Phase.HAND_END && p != HUMAN) {
-                            Row(Modifier.padding(top = 4.dp)) { for (t in pl.hand.sorted()) TileView(t, tile * .62f, labels = vm.labels) }
+                            Text("Their hand:", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                            Row { for (t in pl.hand.sorted()) TileView(t, tile * .62f, labels = vm.labels) }
                         }
                     }
                 }
@@ -269,6 +320,7 @@ private fun TablePractice(vm: GameViewModel, players: Int, modifier: Modifier) {
                         }
                         Text("Your best-discard score: $best of $graded.", color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                     }
+                    NextSteps(vm, players, onNext) { game = mahjong.engine.Game.create(mahjong.engine.GameConfig(players = players)); feedback = null; graded = 0; best = 0; v++ }
                 }
                 feedback?.let { f ->
                     Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
