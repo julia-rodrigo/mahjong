@@ -69,6 +69,22 @@ class ScreenshotTest {
         rule.onAllNodesWithTag("drill-tile")[0].performClick()
         rule.onAllNodesWithTag("drill-tile")[0].performClick()
         shot("42-drill-feedback")
+        rule.onNodeWithTag("players-3").performClick()
+        var discards = 0
+        var guard = 0
+        while (discards < 2 && guard++ < 200) {
+            rule.mainClock.advanceTimeBy(700)
+            rule.waitForIdle()
+            if (rule.onAllNodesWithText("Hint").fetchSemanticsNodes().isNotEmpty()) {
+                val tiles = rule.onAllNodesWithTag("table-tile")
+                tiles[0].performClick(); tiles[0].performClick()
+                discards++
+            }
+            if (rule.onAllNodesWithText("New practice hand").fetchSemanticsNodes().isNotEmpty()) break
+        }
+        shot("48-table-practice")
+        assertTrue("practice table reached our turn", discards > 0 || rule.onAllNodesWithText("New practice hand").fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithTag("players-1").performClick()
         rule.runOnUiThread { vm.screen = Screen.QUIZ }
         for ((chip, name) in listOf("Winning tile" to "32-quiz-wait", "Name the yaku" to "33-quiz-yaku", "Best discard" to "34-quiz-discard")) {
             rule.onNodeWithText(chip).performClick()
