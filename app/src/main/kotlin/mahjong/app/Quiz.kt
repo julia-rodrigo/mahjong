@@ -245,4 +245,13 @@ fun RinshanSteps(labels: Boolean, tile: Dp) {
             MeldView(kan, 0, tile, labels)
         }
     }
+    Step(4, "And if the replacement tile does not help?", "Nothing bad happens. You keep it, discard a tile as on any normal turn, and play goes on: you made a kan but missed the bonus. Only calling \"Tsumo\" on a tile that does not complete your hand is a mistake (a penalty in real games), and the app only shows the Tsumo button when your hand really is complete.") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
+            for (t in hand) TileView(t, tile, labels = labels)
+            Spacer(Modifier.width(tile * .25f))
+            TileView(Tiles.NORTH, tile, labels = labels, outline = Palette.Warn)
+            Spacer(Modifier.width(6.dp))
+            MeldView(kan, 0, tile, labels)
+        }
+    }
 }
