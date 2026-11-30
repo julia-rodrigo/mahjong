@@ -53,7 +53,10 @@ Later versions install over the old one and keep your saved game.
 - After every hand: everyone's tiles revealed, where each player's points went (riichi bets,
   payments, sticks), and a step-by-step replay showing what each player was thinking.
 - A scoring guide with a points calculator.
-- The beginner lesson is a 34-slide deck, one rule per slide, with right and wrong examples and
+- "Your hand right now": a live breakdown of your sets, pair, almost-sets (and the tiles they
+  need) and loose tiles, plus the hands you can aim for, updated on every draw, discard and call.
+- The tutor explains when riichi is optional because your hand already has a yaku.
+- The beginner lesson is a 43-slide deck (including seats, winds and dragons), one rule per slide, with right and wrong examples and
   "swap one tile" demonstrations.
 - Quick quiz: find the winning tile, name the yaku, pick the best discard, with explanations.
 - The yaku list shows an example hand for every yaku (tap it for how it scores), including

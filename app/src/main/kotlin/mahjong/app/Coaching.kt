@@ -59,3 +59,19 @@ class CoachInfo(
         }
     }
 }
+
+/** The player's hand as it is now: its parts, how far from ready, and hands it could become. */
+class HandNow(val breakdown: mahjong.engine.Breakdown, val shanten: Int, val plans: List<HandPlan>, val tiles: Int) {
+    companion object {
+        fun compute(g: Game): HandNow {
+            val pl = g.state.players[HUMAN]
+            val counts = pl.counts()
+            val b = mahjong.engine.HandBreakdown.of(counts, pl.melds.size)
+            val sh = Shanten.shanten(counts, pl.melds.size)
+            val handSize = pl.hand.size + pl.melds.size * 3
+            // With 13 tiles plan from the hand as it is; with 14 the tutor's plans (after the best discard) are used instead.
+            val plans = if (handSize == 13 && !pl.riichi) Planner.plans(g, HUMAN, counts, pl.melds) else emptyList()
+            return HandNow(b, sh, plans, handSize)
+        }
+    }
+}

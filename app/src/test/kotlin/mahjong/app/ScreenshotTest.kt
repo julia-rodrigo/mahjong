@@ -49,6 +49,10 @@ class ScreenshotTest {
         shot("02d-slide-swapped")
         rule.onNodeWithText("Next").performClick()
         shot("02e-slide-ready")
+        repeat(11) { rule.onNodeWithText("Next").performClick() }
+        shot("02f-slide-seats")
+        repeat(3) { rule.onNodeWithText("Next").performClick() }
+        shot("02g-slide-which-winds")
         rule.runOnUiThread { vm.openGlossary() }
         shot("03-glossary")
         rule.onNodeWithText("Yaku (scoring patterns)").performClick()
@@ -96,6 +100,7 @@ class ScreenshotTest {
             }
             val adv = vm.advice()
             if (adv == null) {
+                if (vm.handNow != null && st.phase == Phase.DISCARD && st.turn != HUMAN && st.players[HUMAN].discards.size >= 2 && taken.add("waiting")) shot("35-hand-now")
                 // a computer player is "thinking": let the clock run
                 rule.mainClock.advanceTimeBy(100)
                 org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)

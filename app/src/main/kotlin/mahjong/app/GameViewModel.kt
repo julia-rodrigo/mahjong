@@ -301,6 +301,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.GAME
         version++
         refreshCoach()
+        refreshHandNow()
         runAi()
     }
 
@@ -316,6 +317,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         version++
         saveNow()
         refreshCoach()
+        refreshHandNow()
     }
 
     /** Starts the background analysis when it is the player's decision. */
@@ -343,6 +345,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 notes.add(Coach.targetChangeNote(ann, fam))
             }
             planNotes = notes
+        }
+    }
+
+    /** Live picture of the player's own hand, kept up to date after every draw, discard and call. */
+    var handNow by mutableStateOf<HandNow?>(null)
+        private set
+    private var handNowKey = ""
+    private var handNowJob: Job? = null
+
+    private fun refreshHandNow() {
+        val g = game ?: return
+        val pl = g.state.players[HUMAN]
+        val key = "${g.state.handSerial}|${pl.hand.sorted()}|${pl.melds.size}|${pl.discards.size}"
+        if (key == handNowKey) return
+        handNowKey = key
+        handNowJob?.cancel()
+        val copy = runCatching { Game(json.decodeFromString(GameState.serializer(), json.encodeToString(GameState.serializer(), g.state))) }.getOrNull() ?: return
+        handNowJob = viewModelScope.launch {
+            val hn = withContext(Dispatchers.Default) { runCatching { HandNow.compute(copy) }.getOrNull() } ?: return@launch
+            if (handNowKey == key) handNow = hn
         }
     }
 

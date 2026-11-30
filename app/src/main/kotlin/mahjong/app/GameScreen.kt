@@ -338,6 +338,17 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
         }
     }
     val canRiichi = acts.any { it is Action.Riichi }
+    val autoRiichiNow = vm.autoRiichiDiscard && g.state.players[HUMAN].riichi && acts.size <= 1
+    if (vm.autoPlay || autoRiichiNow) {
+        Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            BigButton(
+                if (vm.autoPlay) "■ Stop auto-play: I'll play myself" else "■ Stop auto-discarding after riichi",
+                { if (vm.autoPlay) vm.setAuto(false) else vm.setAutoRiichiDiscardPref(false) },
+                Modifier.fillMaxWidth(), color = Palette.Bad, textColor = Color.White,
+            )
+        }
+        return
+    }
     val timed = vm.callSeconds > 0 && vm.tutorLevel != TutorLevel.FULL && !vm.autoPlay && g.state.phase == Phase.RESPOND &&
         Action.Pass in acts && Action.Ron !in acts
     var left by remember { mutableStateOf(vm.callSeconds) }
@@ -444,6 +455,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                     val who = if (st.turn == HUMAN) "Discarding your drawn tile (you are in riichi)…" else "${PLAYER_NAMES[st.turn]} is thinking…"
                     Text(who, color = Palette.Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                 }
+                if (vm.tutorLevel != TutorLevel.OFF && (st.phase == Phase.DISCARD || st.phase == Phase.RESPOND)) HandNowSection(vm, null)
                 return@Column
             }
             if (shown == null) {
@@ -501,6 +513,7 @@ private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, in
             for (k in shown.improving) TileView(k, 18.dp, labels = vm.labels)
         }
     }
+    HandNowSection(vm, info)
     if (info != null) DrawChance(g, shown.improving, info.shanten)
     if (info != null && info.values.isNotEmpty()) {
         Text("If you win, your hand is worth:", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -515,11 +528,6 @@ private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, in
             }
         }
         Text("Riichi sticks and repeat counters on the table are added on top. Open \"Scores\" to see how this compares with the others.", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp)
-    }
-    info?.plans?.firstOrNull()?.let { plan ->
-        Text("Hand to aim for: ${plan.label}", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-        PlanTiles(plan, vm.labels, 17.dp)
-        if (info.plans.size > 1) Text("Open \"Hand plan\" to see ${info.plans.size - 1} other possible hand${if (info.plans.size > 2) "s" else ""}.", color = Palette.InkDim, fontSize = 12.sp)
     }
     for (wn in shown.warnings) Note(wn, Palette.Warn)
     for (o in shown.options) {
@@ -725,6 +733,59 @@ private fun HintBar(vm: GameViewModel, g: Game, v: Int, advice: Advice?, shown: 
             Text(text, color = if (shown != null) Palette.Good else Palette.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("▼ Hints", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+        }
+        val plan = vm.coach?.plans?.firstOrNull() ?: vm.handNow?.plans?.firstOrNull()
+        if (plan != null && vm.tutorLevel != TutorLevel.OFF) {
+            Text("Aim for: ${plan.label} · still need ${plan.needed.distinct().joinToString(", ") { Tiles.name(it) }}",
+                color = Palette.InkDim, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 18.dp))
+        }
+    }
+}
+
+/** "Your hand right now": its finished sets, pair, almost-sets and loose tiles, and the hands it can become. */
+@Composable
+private fun HandNowSection(vm: GameViewModel, info: CoachInfo?) {
+    val hn = vm.handNow ?: return
+    val b = hn.breakdown
+    val w = 17.dp
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.FeltDark).padding(8.dp)) {
+        Text(
+            "Your hand right now · " + when { hn.shanten < 0 -> "complete!"; hn.shanten == 0 -> "ready (tenpai)"; else -> "${hn.shanten} tile${if (hn.shanten == 1) "" else "s"} from ready" },
+            color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        )
+        @Composable fun Line(label: String, color: Color, content: @Composable () -> Unit) {
+            Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(62.dp))
+                content()
+            }
+        }
+        val meldCount = vm.game?.state?.players?.get(HUMAN)?.melds?.size ?: 0
+        if (b.sets.isNotEmpty() || meldCount > 0) Line("Sets ✓", Palette.Good) {
+            for (g in b.sets) Row(Modifier.padding(end = 5.dp)) { for (t in g) TileView(t, w, labels = vm.labels) }
+            if (meldCount > 0) Text(" + $meldCount called", color = Palette.InkDim, fontSize = 12.sp)
+        }
+        b.pair?.let { p -> Line("Pair", Palette.Blue) { for (t in p) TileView(t, w, labels = vm.labels) } }
+        if (b.partials.isNotEmpty()) Line("Almost", Palette.Warn) {
+            for ((tiles, want) in b.partials) {
+                Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for (t in tiles) TileView(t, w, labels = vm.labels)
+                    Text(" needs ", color = Palette.InkDim, fontSize = 11.sp)
+                    for (t in want) TileView(t, w * .85f, labels = vm.labels, outline = Palette.Good)
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
+        }
+        if (b.loose.isNotEmpty()) Line("Loose", Palette.InkDim) { for (t in b.loose) TileView(t, w, labels = vm.labels, dim = true) }
+        val plans = info?.plans?.takeIf { it.isNotEmpty() } ?: hn.plans
+        if (plans.isNotEmpty()) {
+            Text("Hands you can aim for", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            for (plan in plans) {
+                Text("${plan.label} · need ${plan.needed.size}: ${plan.needed.distinct().joinToString(", ") { Tiles.name(it) }} · ~${plan.han} han",
+                    color = Palette.Ink, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                PlanTiles(plan, vm.labels, 15.dp)
+            }
+            Text("This updates every time you draw, discard or call a tile.", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

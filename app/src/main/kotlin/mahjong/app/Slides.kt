@@ -226,12 +226,58 @@ private val SLIDES: List<Slide> = listOf(
         Hand("234m 567p 678s 555z 9s", c)
         Label("+ 9-sou"); Row { TileView(Tiles.parse("9s")[0], c.tile * 1.3f, labels = c.labels, outline = Palette.Gold) }
     },
+    // Seats and winds
+    Slide("Seats & winds", "Everyone has a seat wind", "The dealer is East. Going around the table in turn order: East, South, West, North.") { _ ->
+        SeatDiagram(dealer = 0)
+    },
+    Slide("Seats & winds", "Seats move", "When the deal passes to the next player, everyone's seat wind moves too. The dealer is always East.") { _ ->
+        SeatDiagram(dealer = 1)
+        Text("Here Aki has become the dealer, so Aki is East and you are North.", color = Palette.InkDim, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+    },
+    Slide("Seats & winds", "The round wind", "The game starts with the East round. Longer games add a South round. It is shown in the middle of the table.") { c ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TileView(Tiles.EAST, c.tile * 1.5f, labels = c.labels)
+            Text("  East round", color = Palette.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    },
+    Slide("Seats & winds", "Which winds are worth points?", "Only YOUR seat wind and the round wind. A triplet of either is a yaku. The other winds are worth nothing to you.") { c ->
+        Label("You sit South, in the East round:")
+        Example(true, "222z", "South: your seat wind", c)
+        Example(true, "111z", "East: the round wind", c)
+        Example(false, "333z", "West: worth nothing to you", c)
+    },
+    Slide("Seats & winds", "Double wind", "The dealer in the East round is East twice over: seat wind AND round wind. A triplet of East is worth 2 han.") { c ->
+        Example(true, "111z", "Dealer in the East round: 2 han", c)
+    },
+    Slide("Seats & winds", "Dragons are worth points for everyone", "White, Green and Red: a triplet of any dragon is a yaku, whatever your seat.") { c ->
+        Example(true, "555z", "White dragon triplet", c)
+        Example(true, "666z", "Green dragon triplet", c)
+        Example(true, "777z", "Red dragon triplet", c)
+    },
+    Slide("Seats & winds", "So which honors go first?", "Throw winds that are worth nothing to you first. Keep dragons and your own winds a little longer, in case a pair appears.") { c ->
+        Label("You sit South, in the East round, holding one of each:")
+        Example(false, "3z", "West: no value for you, discard it early", c)
+        Example(true, "2z", "South: your seat wind, worth keeping a while", c)
+        Example(true, "7z", "Red dragon: valuable for everyone", c)
+    },
+    Slide("Seats & winds", "Check", "") { c ->
+        Check("You sit West in the East round. Which triplet gives you a yaku?", listOf(
+            Triple("444z", false, "North is not your seat wind or the round wind."),
+            Triple("333z", true, "West is your seat wind."),
+            Triple("222z", false, "South is not your seat wind or the round wind."),
+        ), c)
+    },
     // Yaku
     Slide("Yaku", "You need a yaku", "4 sets + 1 pair is not enough. The hand must also contain a scoring pattern (a yaku).") { c ->
         Example(false, "123m 456p 789s 678m 11z", "Complete shape, but no yaku: no ron", c)
     },
     Slide("Yaku", "Riichi", "Closed hand + ready? Declare riichi: a 1,000 bet that counts as a yaku. Your hand is then locked.") { c ->
         Example(true, "123m 456p 789s 67m 11z", "Riichi now: any 5-man or 8-man wins", c)
+    },
+    Slide("Yaku", "Do you always need riichi?", "No. Riichi is only needed when your ready hand has no other yaku. If it already has one, you can win without it.") { c ->
+        Example(true, "234m 456p 678s 66p 34s", "All Simples already: win on 2-sou or 5-sou without riichi", c)
+        Example(true, "123m 456p 789s 11z 78m", "Draw the winning tile yourself? Just say Tsumo: a closed self-draw is a yaku", c)
+        Text("Riichi still adds 1 han. Staying quiet keeps your hand flexible and secret.", color = Palette.InkDim, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
     },
     Slide("Yaku", "All Simples", "Only tiles 2 to 8. Works even with an open hand.") { c ->
         Swap("234m 567p 678s 345s 99s", "234m 567p 678s 345s 66s", 12, false, true,
@@ -303,5 +349,27 @@ fun LessonScreen(vm: GameViewModel) {
                 else BigButton("Start playing", { vm.finishLesson(); vm.newGame() }, Modifier.weight(2f), color = Palette.Good)
             }
         }
+    }
+}
+
+/** The four seats around the table, with their winds for a given dealer. */
+@Composable
+private fun SeatDiagram(dealer: Int) {
+    val names = listOf("You", "Aki", "Ren", "Sora")
+    val winds = listOf("East", "South", "West", "North")
+    fun label(seat: Int) = "${names[seat]}\n${winds[(seat - dealer + 4) % 4]}" + if (seat == dealer) " (dealer)" else ""
+    @Composable fun Seat(seat: Int, mod: Modifier) {
+        val d = seat == dealer
+        Text(label(seat), color = if (d) Color(0xFF2A2000) else Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            modifier = mod.clip(RoundedCornerShape(10.dp)).background(if (d) Palette.Gold else Palette.FeltDark).padding(horizontal = 10.dp, vertical = 6.dp))
+    }
+    Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(250.dp)) {
+        Box(Modifier.align(Alignment.Center).width(120.dp).height(120.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Table), contentAlignment = Alignment.Center) {
+            Text("table\n↺ turn order", color = Palette.InkDim, fontSize = 12.sp, textAlign = TextAlign.Center)
+        }
+        Seat(0, Modifier.align(Alignment.BottomCenter))
+        Seat(1, Modifier.align(Alignment.CenterEnd))
+        Seat(2, Modifier.align(Alignment.TopCenter))
+        Seat(3, Modifier.align(Alignment.CenterStart))
     }
 }

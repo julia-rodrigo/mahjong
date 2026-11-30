@@ -124,3 +124,37 @@ class CoachTest {
         assertEquals(2000, ScoreMath.base(4, 40).base)
     }
 }
+
+class BreakdownTest {
+    @Test fun splitsAHand() {
+        val b = HandBreakdown.of(Tiles.counts(Tiles.parse("234m777z55p68s23p9s1z")), 0)
+        assertEquals(setOf(Tiles.parse("234m"), Tiles.parse("777z")), b.sets.toSet())
+        assertEquals(Tiles.parse("55p"), b.pair)
+        assertTrue(b.partials.any { it.first == Tiles.parse("68s") && it.second == Tiles.parse("7s") })
+        assertTrue(b.partials.any { it.first == Tiles.parse("23p") && it.second == Tiles.parse("14p") })
+        assertEquals(setOf(Tiles.parse("9s")[0], Tiles.EAST), b.loose.toSet())
+        val total = b.sets.flatten().size + (b.pair?.size ?: 0) + b.partials.sumOf { it.first.size } + b.loose.size
+        assertEquals(14, total)
+    }
+
+    @Test fun neverLosesTiles() {
+        val rng = kotlin.random.Random(4)
+        repeat(300) {
+            val g = Game.create(GameConfig(), rng)
+            val c = g.state.players[g.state.dealer].counts()
+            val b = HandBreakdown.of(c, 0)
+            assertEquals(14, b.sets.flatten().size + (b.pair?.size ?: 0) + b.partials.sumOf { it.first.size } + b.loose.size)
+        }
+    }
+
+    @Test fun riichiIsOptionalWhenTheHandHasAYaku() {
+        val g = Game.create(GameConfig(), kotlin.random.Random(1))
+        val st = g.state
+        st.dealer = 0; st.turn = 0; st.phase = Phase.DISCARD; st.callsMade = true
+        // All Simples hand: ready on 2s/5s after discarding 9m
+        st.players[0].hand.clear(); st.players[0].hand.addAll(Tiles.parse("234m456p678s34s66p9m")); st.players[0].drawn = Tiles.parse("9m")[0]
+        val adv = Tutor.advise(g, 0, listOf("You", "R", "A", "L"))!!
+        val opt = adv.options.first { it.label == "Riichi" }
+        assertTrue(opt.why.contains("optional"), opt.why)
+    }
+}

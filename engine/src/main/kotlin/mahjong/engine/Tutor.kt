@@ -174,10 +174,24 @@ object Tutor {
         val riichiPossible = acts.any { it is Action.Riichi }
         if (riichiPossible) {
             terms.add("riichi")
+            val rTile = (choice as? Action.Riichi)?.tile ?: (acts.first { it is Action.Riichi } as Action.Riichi).tile
+            val c13 = pl.counts().also { it[rTile]-- }
+            val (okRon, noYaku) = ronYaku(game, p, c13, pl.melds, false)
+            val already = okRon.isNotEmpty() && noYaku.isEmpty()
+            val yakuNames = if (already) {
+                val w = okRon.first()
+                val cc = c13.copyOf().also { it[w]++ }
+                Scorer.evaluate(cc, pl.melds, game.context(p, w, false))?.yaku?.joinToString(", ") { it.yaku.english } ?: ""
+            } else ""
             options.add(OptionAdvice(acts.first { it is Action.Riichi }, "Riichi",
                 "Bet 1,000 points and announce that your hand is ready. Riichi is a yaku, so you can then win on any of your winning tiles. In return your hand is locked: you must discard every tile you draw unless it wins.",
                 if (choice is Action.Riichi) Verdict.RECOMMENDED else Verdict.FINE,
-                if (choice is Action.Riichi) "For a beginner, declaring riichi whenever you can is the simplest strong strategy." else "Possible, but your winning tiles are nearly all gone."))
+                when {
+                    already -> "Riichi is optional here: your hand already has a yaku ($yakuNames), so you can also just discard and stay quiet (\"dama\"). " +
+                        "Riichi adds 1 han and a chance at ura dora; staying quiet keeps your hand flexible and hides that you are ready."
+                    choice is Action.Riichi -> "Your ready hand has no other yaku, so riichi is what lets you win on a discard."
+                    else -> "Possible, but your winning tiles are nearly all gone."
+                }))
         }
 
         if (threats.isNotEmpty()) {
