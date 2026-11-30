@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -162,7 +163,8 @@ private fun NoticePanel(vm: GameViewModel, b: Banner, modifier: Modifier) {
 private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel).clickable { vm.startPanel = false },
+            .clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+            .then(if (vm.startWaits) Modifier else Modifier.clickable { vm.startPanel = false }),
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text("$handName: your starting hand", color = Palette.Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -170,8 +172,13 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
             if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             HandNowSection(vm, null)
         }
-        Text(if (vm.noticeMode == NoticeMode.TAP) "Tap to start the hand" else "The hand starts in a few seconds · tap to start now",
-            color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (vm.startWaits) "The game waits for you" else "Starts in a few seconds",
+                color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("Start the hand ▶", color = Color(0xFF2A2000), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("start-hand").clip(RoundedCornerShape(16.dp)).background(Palette.Gold)
+                    .clickable { vm.startPanel = false }.padding(horizontal = 14.dp, vertical = 8.dp))
+        }
     }
 }
 

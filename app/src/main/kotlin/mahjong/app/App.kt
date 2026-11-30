@@ -112,6 +112,13 @@ fun SettingsBlock(vm: GameViewModel) {
         }
         Switch(vm.dealTips, vm::setDealTipsPref)
     }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Wait for me before each hand starts", color = Palette.Ink, fontSize = 15.sp)
+            Text("On: the game waits until you tap \"Start the hand\". Off: it starts by itself after a few seconds.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.startWaits, vm::setStartWaitsPref, enabled = vm.dealTips)
+    }
     SectionLabel("WHEN SOMEONE DECLARES RIICHI OR CALLS")
     Choice(NoticeMode.entries.map { it to it.title }, vm.noticeMode, vm::setNoticeModePref)
     Text("A notice explains what happened. The game waits a few seconds (tap it to carry on sooner), waits for your tap, or keeps going.",

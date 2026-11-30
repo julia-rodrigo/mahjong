@@ -70,7 +70,13 @@ class ScreenshotTest {
         var wh = 0
         while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
         shot("24-start-panel")
-        rule.runOnUiThread { vm.startPanel = false; vm.setDealTipsPref(false) }
+        // the game must wait at the start panel until we tap Start
+        val evStart = vm.game!!.state.events.size
+        repeat(30) { Thread.sleep(20); rule.waitForIdle() }
+        val dealerIsBot = vm.game!!.state.dealer != HUMAN
+        if (dealerIsBot) assertEquals("waits at the start panel", evStart, vm.game!!.state.events.size)
+        rule.onNodeWithTag("start-hand").performClick()
+        rule.runOnUiThread { vm.setDealTipsPref(false) }
         val taken = HashSet<String>()
         fun once(name: String) { if (taken.add(name)) shot(name) }
         var steps = 0

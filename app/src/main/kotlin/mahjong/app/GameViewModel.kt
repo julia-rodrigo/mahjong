@@ -106,11 +106,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun setSpeedPref(sp: Speed) { speed = sp; aiDelay = sp.delayMs; prefs.edit().putString("speed", sp.name).apply() }
     fun setCallSecondsPref(n: Int) { callSeconds = n; prefs.edit().putInt("callSeconds", n).apply() }
     fun setDealTipsPref(v: Boolean) { dealTips = v; prefs.edit().putBoolean("dealTips", v).apply() }
+    /** Keep the starting-hand panel open, and the game waiting, until the player taps Start. On by default. */
+    var startWaits by mutableStateOf(prefs.getBoolean("startWaits", true))
+        private set
+    fun setStartWaitsPref(v: Boolean) { startWaits = v; prefs.edit().putBoolean("startWaits", v).apply() }
+
     private fun showDealTip() {
         if (!dealTips || tutorLevel == TutorLevel.OFF) return
         startPanel = true
         val id = ++startPanelId
-        if (noticeMode != NoticeMode.TAP) viewModelScope.launch { delay(7000); if (startPanelId == id) startPanel = false }
+        if (!startWaits) viewModelScope.launch { delay(7000); if (startPanelId == id) startPanel = false }
     }
     /** Tile animations on the table. Tests turn them off. */
     var animations = true
@@ -514,7 +519,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loop = viewModelScope.launch {
             while (true) {
                 // Hold the game while a yaku card or a notice is on screen.
-                while (noticeMode != NoticeMode.OFF && (startPanel || notice != null)) delay(100)
+                while ((startPanel && (startWaits || noticeMode != NoticeMode.OFF)) || (notice != null && noticeMode != NoticeMode.OFF)) delay(100)
                 val g = game ?: break
                 val st = g.state
                 if (st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) break
