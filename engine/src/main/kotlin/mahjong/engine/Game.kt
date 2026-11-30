@@ -4,7 +4,12 @@ import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
 @Serializable
-data class GameConfig(val eastOnly: Boolean = true, val startScore: Int = 25000)
+data class GameConfig(
+    val eastOnly: Boolean = true,
+    val startScore: Int = 25000,
+    /** 2, 3 or 4. With fewer than 4, the remaining seats stay empty (a simplified practice table). */
+    val players: Int = 4,
+)
 
 @Serializable
 enum class Phase { DISCARD, RESPOND, HAND_END, GAME_END }
@@ -116,7 +121,20 @@ class GameState(val config: GameConfig = GameConfig()) {
     var result: HandResult? = null
     val events: MutableList<GameEvent> = mutableListOf()
 
-    fun seatWind(p: Int): Int = Tiles.EAST + (p - dealer + 4) % 4
+    /** Seats taking part: 0 until the configured number of players. */
+    val active: List<Int> get() = (0 until config.players.coerceIn(2, 4)).toList()
+    fun isActive(p: Int): Boolean = p < config.players.coerceIn(2, 4)
+    /** The next seat in turn order after [p], skipping empty seats. */
+    fun nextActive(p: Int): Int { var q = (p + 1) % 4; while (!isActive(q)) q = (q + 1) % 4; return q }
+
+    /** East for the dealer, then South, West, North in turn order among the seats that are playing. */
+    fun seatWind(p: Int): Int {
+        if (!isActive(p)) return Tiles.NORTH
+        var q = dealer
+        var i = 0
+        while (q != p) { q = nextActive(q); i++ }
+        return Tiles.EAST + i
+    }
     val roundWindTile: Int get() = Tiles.EAST + roundWind
     val revealedDora: List<Int> get() = doraIndicators.take(doraRevealed)
     val totalKans: Int get() = players.sumOf { pl -> pl.melds.count { it.isKan } }
@@ -132,7 +150,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
         fun create(config: GameConfig = GameConfig(), rng: Random = Random.Default): Game {
             val s = GameState(config)
             for (p in s.players) p.score = config.startScore
-            s.dealer = rng.nextInt(4)
+            s.dealer = rng.nextInt(config.players.coerceIn(2, 4))
             s.initialDealer = s.dealer
             return Game(s, rng).also { it.startHand() }
         }
@@ -260,7 +278,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
             val c = pl.counts()
             if (c[tile] >= 2 && pl.hand.any { it != tile }) opts.add(Action.Pon)
             if (c[tile] == 3 && st.totalKans < 4) opts.add(Action.OpenKan)
-            if (q == (d + 1) % 4 && tile < 27) {
+            if (q == st.nextActive(d) && tile < 27) {
                 for (low in tile - 2..tile) {
                     if (low < 0 || low / 9 != tile / 9 || (low + 2) / 9 != tile / 9) continue
                     val need = (low..low + 2).filter { it != tile }
@@ -291,6 +309,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
         st.uraIndicators.clear(); st.uraIndicators.addAll(tiles.subList(9, 14))
         st.wall.clear(); st.wall.addAll(tiles.subList(14, 136))
         for (i in 0 until 4) {
+            if (!st.isActive((st.dealer + i) % 4)) continue
             val pl = st.players[(st.dealer + i) % 4]
             repeat(13) { pl.hand.add(st.wall.removeAt(st.wall.size - 1)) }
             pl.hand.sort()
@@ -370,6 +389,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
         val d = st.lastDiscarder
         for (i in 1..3) {
             val q = (d + i) % 4
+            if (!st.isActive(q)) continue
             if (responseOptions(q).isNotEmpty()) st.pending.add(q)
         }
         if (st.pending.isEmpty()) resolveResponses()
@@ -378,7 +398,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
     private fun resolveResponses() {
         val d = st.lastDiscarder
         val tile = st.lastDiscard
-        val order = (1..3).map { (d + it) % 4 }
+        val order = (1..3).map { (d + it) % 4 }.filter { st.isActive(it) }
         val ronners = order.filter { st.responses[it] == Action.Ron }
         // Anyone whose hand this tile completed but who did not win on it becomes furiten.
         for (q in order) {
@@ -407,7 +427,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
         val caller = st.pending.firstOrNull { st.responses[it] == Action.Pon || st.responses[it] == Action.OpenKan }
             ?: st.pending.firstOrNull { st.responses[it] is Action.Chi }
         if (caller == null) {
-            if (st.wall.isEmpty()) exhaustiveDraw() else draw((d + 1) % 4, false)
+            if (st.wall.isEmpty()) exhaustiveDraw() else draw(st.nextActive(d), false)
             return
         }
         applyCall(caller, st.responses[caller]!!)
@@ -495,6 +515,8 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
             val score = winScore(w, tile, loser < 0) ?: error("win without a valid score")
             val honba = if (i == 0) st.honba else 0
             val d = Scorer.payments(score.base, w, st.dealer, loser, honba)
+            // Empty seats pay nothing: take their share back from the winner.
+            for (q in 0 until 4) if (!st.isActive(q) && d[q] != 0) { d[w] += d[q]; d[q] = 0 }
             val sticks = if (i == 0) st.riichiSticks else 0
             d[w] += sticks * 1000
             val concealed = pl.hand.toMutableList()
@@ -522,11 +544,12 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
 
     private fun exhaustiveDraw() {
         val before = st.players.map { it.score }
-        val tenpai = List(4) { waits(it).isNotEmpty() }
+        val tenpai = List(4) { st.isActive(it) && waits(it).isNotEmpty() }
         val n = tenpai.count { it }
+        val a = st.active.size
         val d = IntArray(4)
-        if (n in 1..3) {
-            for (p in 0 until 4) d[p] = if (tenpai[p]) 3000 / n else -3000 / (4 - n)
+        if (n in 1 until a) {
+            for (p in st.active) d[p] = if (tenpai[p]) 3000 / n else -3000 / (a - n)
         }
         for (p in 0 until 4) st.players[p].score += d[p]
         st.result = HandResult(
@@ -550,12 +573,12 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
             st.honba++
         } else {
             st.honba = if (r.isDraw) st.honba + 1 else 0
-            st.dealer = (st.dealer + 1) % 4
+            st.dealer = st.nextActive(st.dealer)
             st.handNumber++
-            if (st.handNumber == 4) { st.handNumber = 0; st.roundWind++ }
+            if (st.handNumber == st.active.size) { st.handNumber = 0; st.roundWind++ }
         }
         val lastRound = if (st.config.eastOnly) 0 else 1
-        if (st.players.any { it.score < 0 } || st.roundWind > lastRound) {
+        if (st.active.any { st.players[it].score < 0 } || st.roundWind > lastRound) {
             val top = ranking()[0]
             st.players[top].score += st.riichiSticks * 1000
             st.riichiSticks = 0
@@ -567,5 +590,5 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
 
     /** Seats from first place to last. Ties go to the seat closer to the first dealer. */
     fun ranking(): List<Int> =
-        (0 until 4).sortedWith(compareBy({ -st.players[it].score }, { (it - st.initialDealer + 4) % 4 }))
+        st.active.sortedWith(compareBy({ -st.players[it].score }, { (it - st.initialDealer + 4) % 4 }))
 }

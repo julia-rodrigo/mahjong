@@ -59,6 +59,11 @@ class ScreenshotTest {
         shot("03b-yaku-list")
         rule.runOnUiThread { vm.openScoring() }
         shot("20-scoring")
+        rule.runOnUiThread { vm.screen = Screen.DRILL }
+        shot("41-drill")
+        rule.onAllNodesWithTag("drill-tile")[0].performClick()
+        rule.onAllNodesWithTag("drill-tile")[0].performClick()
+        shot("42-drill-feedback")
         rule.runOnUiThread { vm.screen = Screen.QUIZ }
         for ((chip, name) in listOf("Winning tile" to "32-quiz-wait", "Name the yaku" to "33-quiz-yaku", "Best discard" to "34-quiz-discard")) {
             rule.onNodeWithText(chip).performClick()
@@ -195,6 +200,11 @@ class ScreenshotTest {
         shot("10-gameover")
         assertTrue(taken.contains("04-turn"))
         assertTrue(taken.contains("12-plan") || taken.contains("tabs"))
+        // a 2-player practice table
+        rule.runOnUiThread { vm.setPlayersPref(2); vm.newGame() }
+        rule.runOnUiThread { vm.startPanel = false }
+        shot("43-two-players")
+        rule.runOnUiThread { vm.setPlayersPref(4) }
         // traditional tile faces
         rule.runOnUiThread { vm.setLabelsPref(false); vm.newGame() }
         shot("11-traditional")

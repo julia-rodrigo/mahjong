@@ -36,3 +36,23 @@ class QuizTest {
         }
     }
 }
+
+class DrillTest {
+    @Test fun drillPlaysThroughWithBestDiscards() {
+        var wins = 0
+        repeat(80) { seed ->
+            val d = SoloDrill(seed.toLong())
+            while (!d.over) {
+                assertEquals(14, d.hand.size)
+                val opts = d.options()
+                assertTrue(opts.first().rank == 1)
+                val ready = d.riichiTiles()
+                if (ready.isNotEmpty()) d.discard(ready.first(), declareRiichi = true)
+                else d.discard(if (d.riichi) d.drawn else opts.first().tile)
+            }
+            if (d.won != null) wins++
+            assertTrue(d.graded == 0 || d.bestCount == d.graded)
+        }
+        assertTrue(wins > 10, "best play should finish hands sometimes: $wins of 80")
+    }
+}

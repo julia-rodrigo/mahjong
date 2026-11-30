@@ -427,6 +427,10 @@ private fun PlacedTile(kind: Int, at: Placed, labels: Boolean, faceDown: Boolean
 
 @Composable
 private fun SeatLabel(st: GameState, seat: Int, twoLine: Boolean, fs: TextUnit) {
+    if (!st.isActive(seat)) {
+        Text("–", color = Palette.InkDim.copy(alpha = .5f), fontSize = fs, maxLines = 1)
+        return
+    }
     val pl = st.players[seat]
     val active = st.phase == Phase.DISCARD && st.turn == seat
     val wind = st.seatWind(seat) - Tiles.EAST
@@ -524,6 +528,7 @@ fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: Table
         }
         // opponents' hands and called sets
         for (seat in 1..3) {
+            if (!st.isActive(seat)) continue
             val pl = st.players[seat]
             val hasDrawn = pl.drawn >= 0
             val conc = pl.hand.size - (if (hasDrawn) 1 else 0)

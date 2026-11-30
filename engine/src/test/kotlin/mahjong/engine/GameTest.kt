@@ -295,3 +295,30 @@ class TutorTest {
         assertEquals(Action.Tsumo, win.recommended)
     }
 }
+
+class SmallTableTest {
+    @Test fun twoAndThreePlayerGamesPlayThrough() {
+        for (n in listOf(2, 3)) {
+            var wins = 0
+            repeat(40) { seed ->
+                val rng = Random(seed + 9000 + n)
+                val g = Game.create(GameConfig(players = n), rng)
+                val st = g.state
+                var steps = 0
+                while (st.phase != Phase.GAME_END) {
+                    for (q in 0 until 4) if (!st.isActive(q)) assertTrue(st.players[q].hand.isEmpty() && st.players[q].discards.isEmpty())
+                    assertEquals(25000 * n, st.active.sumOf { st.players[it].score } + st.riichiSticks * 1000)
+                    if (st.phase == Phase.HAND_END) { if (!st.result!!.isDraw) wins++; g.nextHand(); continue }
+                    val p = g.actors().first()
+                    assertTrue(st.isActive(p))
+                    g.act(p, Ai.decide(g, p, Difficulty.NORMAL, rng))
+                    check(++steps < 100_000)
+                }
+                assertEquals(25000 * n, st.active.sumOf { st.players[it].score })
+                assertEquals(n, g.ranking().size)
+                assertEquals((0 until n).map { Tiles.EAST + it }.toSet(), st.active.map { st.seatWind(it) }.toSet())
+            }
+            assertTrue(wins > 20, "$n players: $wins wins")
+        }
+    }
+}

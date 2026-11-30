@@ -175,4 +175,20 @@ class ScoringTest {
         // 2 han 30 fu with 2 honba ron: 2000 + 600
         assertEquals(2600, Scorer.payments(480, 1, 0, 2, 2)[1])
     }
+
+    @Test fun playersScreenshotHandIsOneAway() {
+        // 3-3-4 pin, 7-7 pin, 3-3 sou, West x3, and a called Red dragon pon (13 tiles)
+        val hand = Tiles.counts(Tiles.parse("334p77p33s333z"))
+        assertEquals(1, Shanten.shanten(hand, 1))
+        // a 4-pin does NOT finish it: that gives four pairs, and a hand needs exactly one
+        hand[Tiles.parse("4p")[0]]++
+        assertEquals(1, Shanten.shanten(hand, 1))
+        hand[Tiles.parse("4p")[0]]--
+        // these would make it ready: 2p, 3p, 5p, 7p, 3s
+        for (t in Tiles.parse("2p3p5p7p3s")) {
+            hand[t]++
+            assertEquals(0, Shanten.shanten(hand, 1), Tiles.name(t))
+            hand[t]--
+        }
+    }
 }

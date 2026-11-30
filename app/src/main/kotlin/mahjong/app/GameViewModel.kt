@@ -44,7 +44,7 @@ enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 4 s", 4000
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)
@@ -66,6 +66,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     var difficulty by mutableStateOf(Difficulty.valueOf(prefs.getString("difficulty", "EASY")!!))
     var eastOnly by mutableStateOf(prefs.getBoolean("eastOnly", true))
+    /** Number of players at the table for the next new game: 2 or 3 for a simpler practice table, 4 for the real game. */
+    var players by mutableIntStateOf(prefs.getInt("players", 4))
+        private set
+    fun setPlayersPref(n: Int) { players = n; prefs.edit().putInt("players", n).apply() }
     var tutorLevel by mutableStateOf(TutorLevel.valueOf(prefs.getString("tutor", "FULL")!!))
     var labels by mutableStateOf(prefs.getBoolean("labels", true))
     var lessonDone by mutableStateOf(prefs.getBoolean("lessonDone", false))
@@ -305,7 +309,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newGame() {
         loop?.cancel()
-        game = Game.create(GameConfig(eastOnly = eastOnly))
+        game = Game.create(GameConfig(eastOnly = eastOnly, players = players))
         showDealTip()
         resetTurnUi()
         eventMark = 0

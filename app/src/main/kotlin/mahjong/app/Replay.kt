@@ -136,7 +136,7 @@ fun ReplayScreen(vm: GameViewModel) {
                 TextButton({ vm.screen = Screen.GAME }) { Text("Close") }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
-                for (seat in 0 until 4) SeatCard(f, seat, vm.labels, tile, seat == f.actor)
+                for (seat in 0 until 4) if (g.state.isActive(seat)) SeatCard(f, seat, vm.labels, tile, seat == f.actor)
                 Spacer(Modifier.padding(4.dp))
             }
             Column(Modifier.fillMaxWidth().background(Palette.FeltDark).padding(10.dp)) {

@@ -760,7 +760,7 @@ private fun DrawChance(g: Game, improving: List<Int>, shanten: Int) {
 
 @Composable
 private fun ReadTab(vm: GameViewModel, g: Game, v: Int) {
-    val reads = remember(v) { (1..3).map { Reader.read(g, HUMAN, it, PLAYER_NAMES) } }
+    val reads = remember(v) { (1..3).filter { g.state.isActive(it) }.map { Reader.read(g, HUMAN, it, PLAYER_NAMES) } }
     Text("Reading the other players", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Text("You cannot see their tiles, but their discards and called sets give clues: what they don't need, what they are collecting, and which tiles are safe to give them.",
         color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)

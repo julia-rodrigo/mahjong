@@ -58,6 +58,8 @@ Later versions install over the old one and keep your saved game.
 - The tutor explains when riichi is optional because your hand already has a yaku.
 - The beginner lesson is a 43-slide deck (including seats, winds and dragons), one rule per slide, with right and wrong examples and
   "swap one tile" demonstrations.
+- Discard practice: just you and the wall, with every discard graded against the best one.
+- 2- and 3-player practice tables to build up to the full 4-player game.
 - Quick quiz: find the winning tile, name the yaku, pick the best discard, with explanations.
 - The yaku list shows an example hand for every yaku (tap it for how it scores), including
   situational ones like Rinshan Kaihou, Haitei and Chankan.

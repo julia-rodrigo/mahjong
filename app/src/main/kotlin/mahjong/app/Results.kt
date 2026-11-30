@@ -121,7 +121,7 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Where the points went", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                for (p in 0 until 4) {
+                for (p in st.active) {
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         Text(PLAYER_NAMES[p], color = Palette.Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         val d = r.deltas[p]
@@ -209,7 +209,7 @@ private fun EveryonesHands(vm: GameViewModel, g: Game, tile: Dp) {
     Text("Everyone's hands", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Text("Study what the others were holding. Open \"Replay\" to step through the whole hand and see what each player was thinking.",
         color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
-    val order = (r.wins.map { it.winner } + (0 until 4)).distinct()
+    val order = (r.wins.map { it.winner } + st.active).distinct()
     order.forEachIndexed { i, p ->
         val reveal = remember(st.handSerial, p) { Animatable(0f) }
         LaunchedEffect(st.handSerial, p) { delay(250L + 450L * i); reveal.animateTo(1f, tween(400)) }

@@ -49,6 +49,7 @@ fun App(vm: GameViewModel) {
                     Screen.REPLAY -> ReplayScreen(vm)
                     Screen.COLLECTION -> CollectionScreen(vm)
                     Screen.QUIZ -> QuizScreen(vm)
+                    Screen.DRILL -> DrillScreen(vm)
                 }
                 if (vm.splashTip != null) SplashScreen(vm)
             }
@@ -62,6 +63,7 @@ fun App(vm: GameViewModel) {
             Screen.REPLAY -> vm.screen = Screen.GAME
             Screen.COLLECTION -> vm.screen = vm.collectionFrom
             Screen.QUIZ -> vm.screen = Screen.HOME
+            Screen.DRILL -> vm.screen = Screen.HOME
             else -> vm.screen = Screen.HOME
         }
     }
@@ -189,6 +191,10 @@ fun HomeScreen(vm: GameViewModel) {
             }
         }
         Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = { vm.screen = Screen.DRILL }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Text("Discard practice: just you and the wall", fontSize = 15.sp, color = Palette.Ink)
+        }
+        Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = { vm.screen = Screen.QUIZ }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Text("Quick quiz: winning tile, yaku, best discard", fontSize = 15.sp, color = Palette.Ink)
         }
@@ -201,6 +207,10 @@ fun HomeScreen(vm: GameViewModel) {
             Text("My winning hands collection (${vm.winStore.items.size})", fontSize = 15.sp, color = Palette.Ink)
         }
         HandOfTheHour(vm, 22.dp)
+        SectionLabel("PLAYERS AT THE TABLE (NEXT NEW GAME)")
+        Choice(listOf(2 to "2 (easiest)", 3 to "3", 4 to "4 (real game)"), vm.players, vm::setPlayersPref)
+        Text("Start with just one opponent, then add more as you get comfortable. 2 and 3 players use the same rules on a smaller table.",
+            color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         SectionLabel("OPPONENTS (NEXT NEW GAME)")
         Choice(listOf(Difficulty.EASY to "Easy", Difficulty.NORMAL to "Normal"), vm.difficulty, vm::setDifficultyPref)
         SectionLabel("GAME LENGTH (NEXT NEW GAME)")
