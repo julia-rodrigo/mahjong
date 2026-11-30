@@ -64,7 +64,20 @@ class CoachInfo(
 }
 
 /** The player's hand as it is now: its parts, how far from ready, and hands it could become. */
-class HandNow(val breakdown: mahjong.engine.Breakdown, val shanten: Int, val plans: List<HandPlan>, val tiles: Int) {
+class HandNow(
+    val breakdown: mahjong.engine.Breakdown,
+    val shanten: Int,
+    val plans: List<HandPlan>,
+    val tiles: Int,
+    /** Winning tiles when the 13-tile hand is ready. */
+    val waits: List<Int> = emptyList(),
+    /** On your turn (14 tiles): each discard that leaves you ready, with the tiles you would then wait on. */
+    val readyDiscards: Map<Int, List<Int>> = emptyMap(),
+    /** True when you could not win by ron because of furiten. */
+    val furiten: Boolean = false,
+    /** Unseen copies of each tile kind, from your point of view. */
+    val unseen: IntArray = IntArray(0),
+) {
     companion object {
         fun compute(g: Game): HandNow {
             val pl = g.state.players[HUMAN]
@@ -74,7 +87,16 @@ class HandNow(val breakdown: mahjong.engine.Breakdown, val shanten: Int, val pla
             val handSize = pl.hand.size + pl.melds.size * 3
             // With 13 tiles plan from the hand as it is; with 14 the tutor's plans (after the best discard) are used instead.
             val plans = if (handSize == 13 && !pl.riichi) Planner.plans(g, HUMAN, counts, pl.melds) else emptyList()
-            return HandNow(b, sh, plans, handSize)
+            val waits = if (handSize == 13 && sh == 0) Shanten.waits(counts, pl.melds.size) else emptyList()
+            val readyDiscards = if (handSize == 14) {
+                counts.indices.filter { counts[it] > 0 }.mapNotNull { k ->
+                    val c = counts.copyOf().also { it[k]-- }
+                    val w = Shanten.waits(c, pl.melds.size)
+                    if (w.isEmpty()) null else k to w
+                }.toMap()
+            } else emptyMap()
+            val furiten = waits.isNotEmpty() && runCatching { g.isFuriten(HUMAN, waits) }.getOrDefault(false)
+            return HandNow(b, sh, plans, handSize, waits, readyDiscards, furiten, Analysis.unseen(g.state, HUMAN))
         }
     }
 }

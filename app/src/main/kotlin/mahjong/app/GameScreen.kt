@@ -416,6 +416,9 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
     }
     val tabs = buildList {
         add(0 to "Move")
+        if (vm.tutorLevel != TutorLevel.OFF) vm.handNow?.let { hn ->
+            add(6 to when { hn.shanten < 0 -> "My hand · complete"; hn.shanten == 0 && hn.tiles == 13 -> "My hand · READY"; hn.tiles == 14 && hn.readyDiscards.isNotEmpty() -> "My hand · can be ready"; else -> "My hand · ${hn.shanten} away" })
+        }
         if (shown != null && info != null && info.plans.isNotEmpty()) add(1 to "Hand plan")
         if (shown != null && info != null && info.rows.isNotEmpty()) add(2 to "Compare")
         if (shown != null && info != null && info.safety.isNotEmpty()) add(3 to "Safety")
@@ -457,6 +460,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (tab == 4) { ReadTab(vm, g, v); return@Column }
+            if (tab == 6) { MyHandTab(vm); return@Column }
             if (tab == 5) { TilesLeftTab(vm, g, v, advice); return@Column }
             if (vm.autoPlay) {
                 NoteBox("Auto-play is on: the computer is playing your hand with the tutor's best moves. Tap \"Auto ■\" to take over again." +
@@ -876,4 +880,61 @@ fun TargetChip(vm: GameViewModel, plan: HandPlan) {
     Text(if (on) "✓ Target" else "Aim for this", color = if (on) Color.White else Color(0xFF2A2000), fontSize = 12.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.Blue else Palette.Gold)
             .clickable { vm.chooseTarget(if (on) null else plan.family) }.padding(horizontal = 10.dp, vertical = 4.dp))
+}
+
+/** Are you ready? How far away? Which tiles win, and which discards would make you ready? */
+@Composable
+private fun MyHandTab(vm: GameViewModel) {
+    val hn = vm.handNow ?: return
+    val ready = hn.shanten == 0 && hn.tiles == 13
+    val (title, color) = when {
+        hn.shanten < 0 -> "Your hand is complete!" to Palette.Good
+        ready -> "You are READY (tenpai)" to Palette.Good
+        hn.tiles == 14 && hn.readyDiscards.isNotEmpty() -> "One discard away from ready" to Palette.Gold
+        hn.shanten == 1 -> "1 tile away from ready" to Palette.Warn
+        else -> "${hn.shanten} tiles away from ready" to Palette.Warn
+    }
+    Text(title, color = color, fontSize = 20.sp, fontWeight = FontWeight.Black)
+    // a simple progress bar: ready is full
+    val steps = 6f
+    val progress = ((steps - hn.shanten.coerceIn(0, 6)) / steps).coerceIn(0.05f, 1f)
+    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Palette.FeltDark)) {
+        Box(Modifier.fillMaxWidth(if (hn.shanten < 0) 1f else progress).height(10.dp).background(color))
+    }
+    Text(
+        when {
+            ready -> "One more tile wins. Watch for it in every discard, and press Ron or Tsumo when it comes."
+            hn.shanten < 0 -> "Press Tsumo or Ron if the button is showing."
+            else -> "\"Tiles away\" counts how many more useful tiles you need before you are one tile from winning."
+        },
+        color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp),
+    )
+    if (ready) {
+        Text("Your winning tiles", color = Palette.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            for (w in hn.waits) {
+                Column(Modifier.padding(end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TileView(w, 30.dp, labels = vm.labels, outline = Palette.Good, dim = hn.unseen.getOrElse(w) { 1 } == 0)
+                    val left = hn.unseen.getOrElse(w) { 0 }
+                    Text("$left left", color = if (left == 0) Palette.Bad else Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        val total = hn.waits.sumOf { hn.unseen.getOrElse(it) { 0 } }
+        Text("$total winning tile${if (total == 1) "" else "s"} still hidden in the wall or other hands.", color = Palette.Ink, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        if (hn.furiten) Text("Furiten: one of these tiles is in your own discards (or you let one go), so you can only win by drawing it yourself (tsumo).",
+            color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (hn.tiles == 14 && hn.readyDiscards.isNotEmpty()) {
+        Text("Discard one of these to be ready:", color = Palette.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+        for ((d, w) in hn.readyDiscards.entries.sortedByDescending { e -> e.value.sumOf { hn.unseen.getOrElse(it) { 0 } } }) {
+            Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                TileView(d, 24.dp, labels = vm.labels, outline = Palette.Gold)
+                Text("  →  wait on  ", color = Palette.InkDim, fontSize = 12.sp)
+                for (t in w) TileView(t, 20.dp, labels = vm.labels)
+                Text("  (${w.sumOf { hn.unseen.getOrElse(it) { 0 } }} left)", color = Palette.Ink, fontSize = 12.sp)
+            }
+        }
+    }
+    HandNowSection(vm, vm.coach)
 }

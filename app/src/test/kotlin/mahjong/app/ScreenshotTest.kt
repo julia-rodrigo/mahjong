@@ -118,7 +118,10 @@ class ScreenshotTest {
             var waits = 0
             while (vm.coach == null && waits++ < 200) { Thread.sleep(5); rule.waitForIdle() }
             val rec = adv.recommended!!
-            if (st.phase == Phase.DISCARD && st.players[HUMAN].riichi && taken.add("riichi-waits-for-me")) shot("29-riichi-tap")
+            if (st.phase == Phase.DISCARD && st.players[HUMAN].riichi && taken.add("riichi-waits-for-me")) {
+                shot("29-riichi-tap")
+                rule.runOnUiThread { vm.tutorTab = 6 }; shot("39-my-hand-ready"); rule.runOnUiThread { vm.tutorTab = 0 }
+            }
             when {
                 st.phase == Phase.RESPOND -> once("05-call")
                 rec is Action.Riichi -> once("06-riichi")
@@ -154,6 +157,7 @@ class ScreenshotTest {
                 rule.runOnUiThread { vm.tutorTab = 2 }; shot("13-compare")
                 rule.runOnUiThread { vm.setTutorCollapsedPref(true) }; shot("27-collapsed")
                 rule.runOnUiThread { vm.setTutorCollapsedPref(false) }
+                rule.runOnUiThread { vm.tutorTab = 6 }; shot("38-my-hand")
                 rule.runOnUiThread { vm.tutorTab = 4 }; shot("21-read")
                 rule.runOnUiThread { vm.tutorTab = 5 }; shot("22-tiles-left")
                 rule.runOnUiThread { vm.tutorTab = 0 }

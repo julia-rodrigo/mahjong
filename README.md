@@ -70,6 +70,8 @@ Later versions install over the old one and keep your saved game.
 - Undo: go back to your earlier decisions in the current hand, even after it has ended.
 - At the start of each hand, see the winning hands your own tiles can make and pick one as a
   target; the tutor then steers toward it and says when another hand looks better.
+- A "My hand" tab: ready or how many tiles away, your winning tiles with copies left, furiten
+  warnings, and which discards would make you ready.
 - The Compare tab ranks every tile you could discard, with the chance that your next draw helps.
 - A winning hands collection: every hand anyone wins is saved with its tiles, yaku and points,
   named after its yaku, and can be filtered by category (Riichi, won by tsumo, open hand, ...).
