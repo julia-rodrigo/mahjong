@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -40,6 +41,14 @@ class ScreenshotTest {
         shot("01-home")
         rule.runOnUiThread { vm.screen = Screen.LESSON }
         shot("02-lesson")
+        repeat(8) { rule.onNodeWithText("Next").performClick() }
+        shot("02b-slide-not-sequence")
+        repeat(5) { rule.onNodeWithText("Next").performClick() }
+        shot("02c-slide-swap")
+        rule.onNodeWithTag("swap").performClick()
+        shot("02d-slide-swapped")
+        rule.onNodeWithText("Next").performClick()
+        shot("02e-slide-ready")
         rule.runOnUiThread { vm.openGlossary() }
         shot("03-glossary")
         rule.onNodeWithText("Yaku (scoring patterns)").performClick()
