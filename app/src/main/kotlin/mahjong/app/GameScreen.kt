@@ -391,6 +391,15 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
 @Composable
 private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice?) {
     val acts = if (HUMAN in g.actors()) g.legalActions(HUMAN) else emptyList()
+    // After an undo the game waits: show what was taken back, with buttons to go further back or carry on.
+    if (vm.paused && acts.isEmpty()) {
+        Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("⏸ Took back ${vm.undoneLabel ?: "a move"}", color = Palette.Ink, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.weight(1.4f))
+            if (vm.undoCount > 0) BigButton("↶ Undo", vm::undo, Modifier.testTag("undo-more").weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("▶ Resume", vm::resumePlay, Modifier.testTag("resume").weight(1f))
+        }
+        return
+    }
     val buttons = ArrayList<Triple<String, Action, Color>>()
     val red = Color(0xFFE5484D)
     val blue = Color(0xFF4F8FE8)
@@ -533,7 +542,11 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                 FocusBox(vm, g, vm.version)
     TargetBox(vm, info)
                 if (st.phase == Phase.DISCARD || st.phase == Phase.RESPOND) {
-                    val who = if (st.turn == HUMAN) "Discarding your drawn tile (you are in riichi)…" else "${PLAYER_NAMES[st.turn]} is thinking…"
+                    val who = when {
+                        vm.paused -> "Paused after undo: tap ↶ Undo to go further back, or ▶ Resume to carry on."
+                        st.turn == HUMAN -> "Discarding your drawn tile (you are in riichi)…"
+                        else -> "${PLAYER_NAMES[st.turn]} is thinking…"
+                    }
                     Text(who, color = Palette.Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 if (vm.tutorLevel != TutorLevel.OFF && (st.phase == Phase.DISCARD || st.phase == Phase.RESPOND)) HandNowSection(vm, null)
@@ -573,6 +586,7 @@ private fun Note(text: String, color: Color) {
 @Composable
 private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, info: CoachInfo?) {
     KanChance(g, vm.version)
+    if (vm.paused) NoteBox("You went back: took back ${vm.undoneLabel ?: "a move"}. Make your move, or tap ↶ Undo to go further back.", Palette.Blue)
     FocusBox(vm, g, vm.version)
     TargetBox(vm, info)
     for (n in vm.planNotes) NoteBox(n, Palette.Blue)

@@ -198,11 +198,17 @@ class ScreenshotTest {
                 val before = st.players[HUMAN].hand.toList()
                 rule.runOnUiThread { vm.humanAct(rec) }
                 rule.waitForIdle()
-                rule.runOnUiThread { vm.undo() }
-                rule.waitForIdle()
+                // undo one move at a time until we are back at this decision
+                var u = 0
+                while (u++ < 60 && !(vm.game!!.state.phase == Phase.DISCARD && vm.game!!.state.turn == HUMAN && vm.game!!.state.players[HUMAN].hand.toList() == before)) {
+                    rule.runOnUiThread { vm.undo() }
+                    rule.waitForIdle()
+                    if (u == 1 && taken.add("paused")) shot("59-paused-after-undo")
+                }
                 val now = vm.game!!.state
                 assertEquals("undo restores the hand", before, now.players[HUMAN].hand.toList())
                 assertTrue("undo returns to our decision", now.phase == Phase.DISCARD && now.turn == HUMAN)
+                assertTrue("the game waits after undo", vm.paused)
                 continue
             }
             if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 4 && rec is Action.Discard && taken.add("tabs")) {
@@ -252,13 +258,13 @@ class ScreenshotTest {
         // undo works as many times as we like, back through earlier hands
         val serialAtEnd = g.state.handSerial
         var undos = 0
-        while (vm.undoCount > 0 && undos < 500) { rule.runOnUiThread { vm.undo() }; undos++ }
+        while (vm.undoCount > 0 && undos < 3000) { rule.runOnUiThread { vm.undo() }; undos++ }
         rule.waitForIdle()
         println("UNDO steps=$undos serial $serialAtEnd -> ${vm.game!!.state.handSerial}")
         assertTrue("undo goes back into earlier hands", vm.game!!.state.handSerial < serialAtEnd)
         assertTrue("many undos", undos > 20)
         // play to the end again
-        rule.runOnUiThread { vm.setAuto(true) }
+        rule.runOnUiThread { vm.resumePlay(); vm.setAuto(true) }
         var back = 0
         while (vm.game!!.state.phase != Phase.GAME_END && back++ < 20000) {
             rule.mainClock.advanceTimeBy(200)

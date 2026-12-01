@@ -205,9 +205,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val st = g.state
         startFramesIfNeeded(g)
         val before = st.events.size
+        saveBeforeMove(g, moveLabel(g, p, a))
         g.act(p, a)
-        movedSinceSnapshot = true
-        if (st.events.size == before && st.phase != Phase.HAND_END) return
+        if (st.events.size == before && st.phase != Phase.HAND_END) {
+            if (a == Action.Pass && p != HUMAN) { snapshots.removeLastOrNull(); undoCount = snapshots.size }
+            return
+        }
         if (st.phase == Phase.HAND_END) saveWins(st)
         if (p != HUMAN && st.phase != Phase.HAND_END) noticeFor(g, st.events.subList(before, st.events.size).toList())
         val text = Tutor.narrate(st.events.subList(before, st.events.size).toList(), -1, PLAYER_NAMES, st).toMutableList()
@@ -358,6 +361,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loop?.cancel()
         snapshots.clear()
         undoCount = 0
+        paused = false
+        undoneLabel = null
         game = Game.create(GameConfig(eastOnly = eastOnly, players = players))
         showDealTip()
         resetTurnUi()
@@ -393,7 +398,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun changed() {
         version++
-        game?.let { g -> if (HUMAN !in g.actors() || movedSinceSnapshot) undoCount = snapshots.size }
         saveNow()
         refreshCoach()
         refreshHandNow()
@@ -413,7 +417,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Work on a copy so the game can move on while the analysis runs.
         val text = runCatching { json.encodeToString(GameState.serializer(), st) }.getOrNull() ?: return
-        if (!force) pushSnapshot(g, text)
         val copy = runCatching { Game(json.decodeFromString(GameState.serializer(), text)) }.getOrNull() ?: return
         val v = version
         val tgt = target
@@ -445,43 +448,73 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         refreshCoach(force = true)
     }
 
-    private class Snapshot(val json: String, val frames: Int, val serial: Int)
+    /** A saved position from just before one move, kept compressed. */
+    private class Snapshot(val data: ByteArray, val frames: Int, val serial: Int, val label: String)
     private val snapshots = mutableListOf<Snapshot>()
-    /** True once anyone has acted since the last saved decision. */
-    private var movedSinceSnapshot = false
-    private var snapshotSerial = -1
-    /** Number of your earlier decisions you can go back to. */
+    /** How many moves you can undo. */
     var undoCount by mutableIntStateOf(0)
         private set
+    /** True after an undo: the game waits until you make a move or press Resume. */
+    var paused by mutableStateOf(false)
+        private set
+    /** What the last undo took back. */
+    var undoneLabel by mutableStateOf<String?>(null)
+        private set
 
-    /** Every decision of the game is kept, so you can undo as far back as you like (across hands too). */
-    private fun pushSnapshot(g: Game, text: String) {
-        if (snapshots.lastOrNull()?.json != text) snapshots.add(Snapshot(text, frames.size, g.state.handSerial))
-        movedSinceSnapshot = false
-        while (snapshots.size > 3000) snapshots.removeAt(0)
-        undoCount = snapshots.size - 1
+    private fun pack(text: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(out).use { it.write(text.toByteArray()) }
+        return out.toByteArray()
+    }
+    private fun unpack(b: ByteArray): String = java.util.zip.GZIPInputStream(b.inputStream()).use { it.readBytes().decodeToString() }
+
+    /** Saves the position just before a move, so every move by anyone can be undone. */
+    private fun saveBeforeMove(g: Game, label: String) {
+        val text = runCatching { json.encodeToString(GameState.serializer(), g.state) }.getOrNull() ?: return
+        snapshots.add(Snapshot(pack(text), frames.size, g.state.handSerial, label))
+        while (snapshots.size > 4000) snapshots.removeAt(0)
+        undoCount = snapshots.size
     }
 
-    /** Goes back to your previous decision, as many times as you like, even into earlier hands. */
+    private fun moveLabel(g: Game, p: Int, a: Action): String {
+        val who = if (p == HUMAN) "your" else PLAYER_NAMES[p] + "'s"
+        val tile = g.state.lastDiscard
+        return when (a) {
+            is Action.Discard -> "$who discard of ${Tiles.name(a.tile)}"
+            is Action.Riichi -> "$who riichi (discarding ${Tiles.name(a.tile)})"
+            Action.Pon -> "$who pon on ${Tiles.name(tile)}"
+            is Action.Chi -> "$who chi on ${Tiles.name(tile)}"
+            Action.OpenKan, is Action.ClosedKan, is Action.AddedKan -> "$who kan"
+            Action.Ron -> "$who Ron on ${Tiles.name(tile)}"
+            Action.Tsumo -> "$who Tsumo"
+            Action.Pass -> if (p == HUMAN) "your pass" else "the next draw"
+        }
+    }
+
+    /** Takes back the last move, whoever made it. Repeat to go further back, into earlier hands too. */
     fun undo() {
-        val g = game ?: return
-        // Standing at the last saved decision: go one further back. Otherwise return to that decision.
-        if (!movedSinceSnapshot && snapshots.isNotEmpty()) snapshots.removeAt(snapshots.size - 1)
-        val snap = snapshots.lastOrNull() ?: return
+        val snap = snapshots.removeLastOrNull() ?: return
         loop?.cancel()
         notice = null
         startPanel = false
         peekTable = false
-        val st = json.decodeFromString(GameState.serializer(), snap.json)
+        val st = json.decodeFromString(GameState.serializer(), unpack(snap.data))
         game = Game(st)
         if (snap.serial == framesSerial) { while (frames.size > snap.frames) frames.removeAt(frames.size - 1) }
         else { frames.clear(); framesSerial = -1 }
         savedSerial = -1
         eventMark = maxOf(0, st.events.size - 3)
         resetTurnUi()
-        undoCount = snapshots.size - 1
+        undoCount = snapshots.size
+        undoneLabel = snap.label
+        paused = true
         changed()
-        movedSinceSnapshot = false
+    }
+
+    /** Lets the game carry on after undoing. */
+    fun resumePlay() {
+        paused = false
+        undoneLabel = null
         runAi()
     }
 
@@ -554,6 +587,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (a !in g.legalActions(HUMAN)) return
         advice()?.let { markTermsSeen(it.terms) }
         commitCoach()
+        paused = false
+        undoneLabel = null
         eventMark = g.state.events.size
         doAct(g, HUMAN, a, humanThought(g, a))
         resetTurnUi()
@@ -575,6 +610,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun nextHand() {
         val g = game ?: return
         if (g.state.phase != Phase.HAND_END) return
+        saveBeforeMove(g, "the start of the next hand")
+        paused = false
+        undoneLabel = null
         g.nextHand()
         peekTable = false
         aimForFocus()
@@ -592,7 +630,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loop = viewModelScope.launch {
             while (true) {
                 // Hold the game while a yaku card or a notice is on screen.
-                while ((startPanel && (startWaits || noticeMode != NoticeMode.OFF)) || (notice != null && noticeMode != NoticeMode.OFF)) delay(100)
+                while (paused || (startPanel && (startWaits || noticeMode != NoticeMode.OFF)) || (notice != null && noticeMode != NoticeMode.OFF)) delay(100)
                 val g = game ?: break
                 val st = g.state
                 if (st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) break
