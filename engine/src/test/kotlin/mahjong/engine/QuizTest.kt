@@ -56,3 +56,58 @@ class DrillTest {
         assertTrue(wins > 10, "best play should finish hands sometimes: $wins of 80")
     }
 }
+
+class FocusTest {
+    @Test fun rinshanFocusDealsTheKanAndTheWinningReplacement() {
+        repeat(20) { seed ->
+            val g = Game.create(GameConfig(), Random(seed))
+            g.state.focus = Focus.RINSHAN
+            g.startHand()
+            val st = g.state
+            // tile counts are still four of each
+            val all = st.players.flatMap { it.hand } + st.wall + st.rinshan + st.doraIndicators + st.uraIndicators
+            assertEquals(136, all.size)
+            assertTrue(Tiles.counts(all).all { it == 4 })
+            val kan = Focus.kanTile(Focus.RINSHAN)!!
+            val me = st.players[0]
+            assertTrue(me.hand.count { it == kan } >= 3, "starts with three of the kan tile")
+            // the first replacement tile is the winning tile
+            assertEquals(Examples.forYaku(Yaku.RINSHAN)!!.winTile, st.rinshan.last())
+        }
+    }
+
+    @Test fun everyFocusOptionDealsAValidHand() {
+        for (name in Focus.options) {
+            val g = Game.create(GameConfig(players = 3), Random(name.hashCode()))
+            g.state.focus = name
+            g.startHand()
+            val all = g.state.players.flatMap { it.hand } + g.state.wall + g.state.rinshan + g.state.doraIndicators + g.state.uraIndicators
+            assertEquals(136, all.size, name)
+            assertTrue(Tiles.counts(all).all { it == 4 }, name)
+            val sh = Shanten.shanten(g.state.players[0].counts().also { c -> if (g.state.players[0].drawn >= 0 && g.state.players[0].hand.size == 14) c[g.state.players[0].drawn]-- }, 0)
+            assertTrue(sh <= 2, "$name starts close: shanten $sh")
+        }
+    }
+
+    @Test fun rinshanCanActuallyBeWon() {
+        var won = 0
+        repeat(20) { seed ->
+            val rng = Random(seed + 77)
+            val g = Game.create(GameConfig(), rng)
+            g.state.focus = Focus.RINSHAN
+            g.startHand()
+            var steps = 0
+            while (g.state.phase != Phase.HAND_END && steps++ < 400) {
+                val p = g.actors().first()
+                val acts = g.legalActions(p)
+                val a = if (p == 0) {
+                    acts.firstOrNull { it == Action.Tsumo } ?: acts.firstOrNull { it is Action.ClosedKan } ?: acts.firstOrNull { it == Action.Pass }
+                        ?: Action.Discard(Analysis.discardOptions(g, 0).first { it.tile != Focus.kanTile(Focus.RINSHAN) }.tile)
+                } else Ai.decide(g, p, Difficulty.NORMAL, rng).let { if (it == Action.Pon || it is Action.Chi || it == Action.OpenKan) Action.Pass else it }
+                g.act(p, a)
+            }
+            if (g.state.result?.wins?.any { w -> w.winner == 0 && w.score.yaku.any { it.yaku == Yaku.RINSHAN } } == true) won++
+        }
+        assertTrue(won >= 10, "rinshan won $won of 20")
+    }
+}

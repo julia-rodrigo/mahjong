@@ -102,7 +102,7 @@ fun GameScreen(vm: GameViewModel) {
             // With the hints folded away, the spare height is shared around the table.
             Box(Modifier.fillMaxWidth().then(if (vm.tutorCollapsed) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
                 key(v, anim.shown) {
-                    TableView(g, v, geo, vm.labels, anim, Modifier.onGloballyPositioned { anim.tableOrigin = it.positionInRoot() })
+                    TableView(g, v, geo, vm.labels, anim, Modifier.onGloballyPositioned { anim.tableOrigin = it.positionInRoot() }, showAll = vm.showAll)
                 }
             }
             key(v, anim.shown) {
@@ -514,6 +514,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                 }
             }
             if (advice == null) {
+                FocusBox(vm, g, vm.version)
                 if (st.phase == Phase.DISCARD || st.phase == Phase.RESPOND) {
                     val who = if (st.turn == HUMAN) "Discarding your drawn tile (you are in riichi)…" else "${PLAYER_NAMES[st.turn]} is thinking…"
                     Text(who, color = Palette.Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
@@ -554,6 +555,7 @@ private fun Note(text: String, color: Color) {
 
 @Composable
 private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, info: CoachInfo?) {
+    FocusBox(vm, g, vm.version)
     for (n in vm.planNotes) NoteBox(n, Palette.Blue)
     val events = st.events.drop(vm.eventMark.coerceAtMost(st.events.size))
     for (m in Tutor.missedWins(g, HUMAN, events, PLAYER_NAMES)) Note(m, Palette.Warn)

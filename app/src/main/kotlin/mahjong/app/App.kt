@@ -60,6 +60,7 @@ fun App(vm: GameViewModel) {
                     Screen.COLLECTION -> CollectionScreen(vm)
                     Screen.QUIZ -> QuizScreen(vm)
                     Screen.DRILL -> DrillScreen(vm)
+                    Screen.FOCUS -> FocusScreen(vm)
                 }
                 if (vm.splashTip != null) SplashScreen(vm)
             }
@@ -74,6 +75,7 @@ fun App(vm: GameViewModel) {
             Screen.COLLECTION -> vm.screen = vm.collectionFrom
             Screen.QUIZ -> vm.screen = Screen.HOME
             Screen.DRILL -> vm.screen = Screen.HOME
+            Screen.FOCUS -> vm.screen = Screen.HOME
             else -> vm.screen = Screen.HOME
         }
     }
@@ -151,6 +153,13 @@ fun SettingsBlock(vm: GameViewModel) {
         }
         Switch(vm.groupHand, vm::setGroupHandPref)
     }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Show everyone's tiles (study mode)", color = Palette.Ink, fontSize = 15.sp)
+            Text("Turn the other players' hidden tiles face up to see the whole game. Great for learning, not for a fair game.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.showAll, vm::setShowAllPref)
+    }
     SectionLabel("TUTOR")
     Choice(TutorLevel.entries.map { it to it.title }, vm.tutorLevel, vm::setTutorPref)
     Text(vm.tutorLevel.blurb, color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
@@ -201,6 +210,10 @@ fun HomeScreen(vm: GameViewModel) {
             OutlinedButton(onClick = vm::openGlossary, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(12.dp)) {
                 Text("Words & yaku", fontSize = 15.sp, color = Palette.Ink)
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = { vm.screen = Screen.FOCUS }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Text("Focus training: practise one hand (Rinshan, kan, any yaku)", fontSize = 15.sp, color = Palette.Ink)
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = { vm.screen = Screen.DRILL }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {

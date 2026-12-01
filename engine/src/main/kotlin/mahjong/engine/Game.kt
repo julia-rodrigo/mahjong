@@ -98,6 +98,8 @@ class GameState(val config: GameConfig = GameConfig()) {
     var handNumber: Int = 0
     /** Increases with every hand dealt, so the UI can tell hands apart. */
     var handSerial: Int = 0
+    /** Focus training: the name of a [Focus] option. Each hand is then dealt so seat 0 can practise it. */
+    var focus: String? = null
     var dealer: Int = 0
     var initialDealer: Int = 0
     var honba: Int = 0
@@ -303,7 +305,7 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
             pl.riichi = false; pl.doubleRiichi = false; pl.ippatsu = false; pl.riichiPending = false
             pl.tempFuriten = false; pl.riichiFuriten = false; pl.safeTiles.clear()
         }
-        val tiles = (0 until 136).map { it / 4 }.shuffled(rng)
+        val tiles = runCatching { Focus.preset(st, rng) }.getOrNull() ?: (0 until 136).map { it / 4 }.shuffled(rng)
         st.rinshan.clear(); st.rinshan.addAll(tiles.subList(0, 4))
         st.doraIndicators.clear(); st.doraIndicators.addAll(tiles.subList(4, 9))
         st.uraIndicators.clear(); st.uraIndicators.addAll(tiles.subList(9, 14))

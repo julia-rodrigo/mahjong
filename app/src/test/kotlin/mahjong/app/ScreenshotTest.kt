@@ -250,6 +250,42 @@ class ScreenshotTest {
         shot("10-gameover")
         assertTrue(taken.contains("04-turn"))
         assertTrue(taken.contains("12-plan") || taken.contains("tabs"))
+        // focus training: Rinshan Kaihou
+        rule.runOnUiThread { vm.screen = Screen.FOCUS }
+        shot("51-focus-picker")
+        rule.runOnUiThread { vm.startFocus(mahjong.engine.Focus.RINSHAN); vm.startPanel = false; vm.setShowAllPref(true) }
+        shot("54-study-mode")
+        rule.runOnUiThread { vm.setShowAllPref(false) }
+        var fsteps = 0
+        var sawKan = false
+        var rinshanWin = false
+        val kanTile = mahjong.engine.Focus.kanTile(mahjong.engine.Focus.RINSHAN)!!
+        while (fsteps++ < 3000) {
+            rule.waitForIdle()
+            val fg = vm.game!!
+            val fst = fg.state
+            if (fst.phase == Phase.HAND_END) {
+                rinshanWin = fst.result!!.wins.any { w -> w.winner == HUMAN && w.score.yaku.any { it.yaku == mahjong.engine.Yaku.RINSHAN } }
+                shot("55-focus-end")
+                break
+            }
+            if (HUMAN !in fg.actors()) { rule.mainClock.advanceTimeBy(100); org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); continue }
+            val acts = fg.legalActions(HUMAN)
+            val a = when {
+                Action.Tsumo in acts -> { if (fst.afterKan) shot("53-focus-tsumo"); Action.Tsumo }
+                acts.any { it is Action.ClosedKan } -> { if (!sawKan) shot("52-focus-press-kan"); sawKan = true; acts.first { it is Action.ClosedKan } }
+                Action.Ron in acts -> Action.Ron
+                Action.Pass in acts -> Action.Pass
+                else -> acts.filterIsInstance<Action.Discard>().map { it.tile }.let { tiles ->
+                    val best = mahjong.engine.Analysis.discardOptions(fg, HUMAN).map { it.tile }.firstOrNull { it != kanTile && it in tiles } ?: tiles.first()
+                    Action.Discard(best)
+                }
+            }
+            rule.runOnUiThread { vm.humanAct(a) }
+        }
+        println("FOCUS sawKan=$sawKan rinshanWin=$rinshanWin")
+        rule.runOnUiThread { vm.stopFocus() }
+
         // a 2-player practice table
         rule.runOnUiThread { vm.setPlayersPref(2); vm.newGame() }
         rule.runOnUiThread { vm.startPanel = false }

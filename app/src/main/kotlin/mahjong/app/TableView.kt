@@ -472,7 +472,7 @@ private fun SeatLabel(st: GameState, seat: Int, twoLine: Boolean, fs: TextUnit) 
 
 /** The whole table: wall, ponds, opponents' hands and called sets, seat labels and call-outs. */
 @Composable
-fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: TableAnimator, modifier: Modifier = Modifier) {
+fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: TableAnimator, modifier: Modifier = Modifier, showAll: Boolean = false) {
     val st = game.state
     val pending = pendingFor(st, anim.shown)
     Box(modifier.size(g.width.dp, g.height.dp).clip(RoundedCornerShape(14.dp)).background(Palette.Table)) {
@@ -532,10 +532,17 @@ fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: Table
             val pl = st.players[seat]
             val hasDrawn = pl.drawn >= 0
             val conc = pl.hand.size - (if (hasDrawn) 1 else 0)
+            // In study mode their hidden tiles are shown face up, in the owner's left-to-right order.
+            val concealedKinds = (if (hasDrawn) pl.hand.dropLast(1) else pl.hand).sorted()
+            var hi = 0
             for (item in g.strip(seat, conc, hasDrawn, pl.melds)) {
                 if (item.role == ItemRole.DRAWN && pending.hideDrawn[seat]) continue
                 if (item.role == ItemRole.MELD && isMeldHidden(pending, seat, item.meldIndex)) continue
-                PlacedTile(item.kind, item.at, labels, faceDown = item.faceDown)
+                when {
+                    showAll && item.role == ItemRole.HAND -> PlacedTile(concealedKinds.getOrElse(hi++) { 0 }, item.at, labels)
+                    showAll && item.role == ItemRole.DRAWN -> PlacedTile(pl.drawn, item.at, labels, outline = Palette.Gold)
+                    else -> PlacedTile(item.kind, item.at, labels, faceDown = item.faceDown)
+                }
             }
         }
         // call-outs ("Pon!", "Riichi!", "Ron!")

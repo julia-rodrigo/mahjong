@@ -44,7 +44,7 @@ enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 4 s", 4000
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL, FOCUS }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)
@@ -120,6 +120,46 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var groupHand by mutableStateOf(prefs.getBoolean("groupHand", false))
         private set
     fun setGroupHandPref(v: Boolean) { groupHand = v; prefs.edit().putBoolean("groupHand", v).apply() }
+
+    /** Study mode: show the other players' hidden tiles face up. */
+    var showAll by mutableStateOf(prefs.getBoolean("showAll", false))
+        private set
+    fun setShowAllPref(v: Boolean) { showAll = v; prefs.edit().putBoolean("showAll", v).apply() }
+
+    /** The focus currently being practised (see [mahjong.engine.Focus]), or null. */
+    val focus: String? get() = game?.state?.focus
+
+    /** Starts a game where every hand is dealt to practise [name]. */
+    fun startFocus(name: String) {
+        newGame()
+        val g = game ?: return
+        g.state.focus = name
+        g.startHand()
+        eventMark = 0
+        frames.clear()
+        aimForFocus()
+        changed()
+        runAi()
+    }
+
+    fun stopFocus() { game?.state?.focus = null; version++; saveNow() }
+
+    private fun aimForFocus() {
+        val f = focus ?: return
+        mahjong.engine.Focus.family(f)?.let { chooseTarget(it) }
+    }
+
+    /** While focusing, computer players don't call, so the prepared tiles reach you as planned. */
+    private fun focusFilter(p: Int, a: Action): Action {
+        if (focus == null) return a
+        val g = game ?: return a
+        return when {
+            a == Action.Pon || a == Action.OpenKan || a is Action.Chi -> Action.Pass
+            a is Action.ClosedKan || a is Action.AddedKan ->
+                if (g.state.players[p].riichi) Action.Discard(g.state.players[p].drawn) else Action.Discard(mahjong.engine.Analysis.discardOptions(g, p).first().tile)
+            else -> a
+        }
+    }
 
     /** Keep the starting-hand panel open, and the game waiting, until the player taps Start. On by default. */
     var startWaits by mutableStateOf(prefs.getBoolean("startWaits", true))
@@ -361,7 +401,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game
         if (g == null || HUMAN !in g.actors()) { coach = null; planNotes = emptyList(); return }
         val st = g.state
-        if (st.handSerial != targetSerial) { target = null; targetSerial = st.handSerial }
+        if (st.handSerial != targetSerial) { target = st.focus?.let { mahjong.engine.Focus.family(it) }; targetSerial = st.handSerial }
         if (st.handSerial != coachSerial) {
             coachSerial = st.handSerial
             prevMode = null; lastFamily = null; announcedFamily = null
@@ -520,6 +560,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (g.state.phase != Phase.HAND_END) return
         g.nextHand()
         peekTable = false
+        aimForFocus()
         notice = null
         if (g.state.phase != Phase.GAME_END) showDealTip()
         eventMark = 0
@@ -554,7 +595,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         changed()
                         continue
                     }
-                    for (p in bots) { val a = Ai.decide(g, p, difficulty); doAct(g, p, a, Reader.thought(g, p, a, PLAYER_NAMES)) }
+                    for (p in bots) { val a = focusFilter(p, Ai.decide(g, p, difficulty)); doAct(g, p, a, Reader.thought(g, p, a, PLAYER_NAMES)) }
                     changed()
                     continue
                 }
@@ -575,7 +616,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     delay(aiDelay)
                     noteAiMode(g, p)
-                    val a = Ai.decide(g, p, difficulty)
+                    val a = focusFilter(p, Ai.decide(g, p, difficulty))
                     doAct(g, p, a, Reader.thought(g, p, a, PLAYER_NAMES))
                 }
                 changed()
