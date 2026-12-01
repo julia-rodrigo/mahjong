@@ -376,7 +376,7 @@ class ScreenshotTest {
         while (stable < 5 && waited++ < 60) { Thread.sleep(100); val l = undoBin.length(); if (l == last && l > 0) stable++ else { stable = 0; last = l } }
         rule.waitForIdle()
         val before = vm.undoCount
-        assertTrue("moves were recorded: $before", before > 3)
+        assertTrue("each of our moves was recorded: $before", before >= 3)
         val dir = rule.activity.application.filesDir
         println("RESTART undo.bin=${java.io.File(dir, "undo.bin").length()} save=${java.io.File(dir, "save.json").length()}")
         // a brand new view model, as after Android closed the app

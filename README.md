@@ -77,8 +77,9 @@ Later versions install over the old one and keep your saved game.
   end-of-hand screen has a "Table" button to study the final board.
 - Notices pause the game for a few seconds (tap to continue sooner); "until I tap" and "don't
   pause" are options.
-- Unlimited undo, one move at a time by anyone (discards, chi/pon, riichi, ron), across hands and
-  from the game-over screen; the game pauses after an undo until you move or press Resume.
+- Unlimited undo back through your own decisions (your turns and your chance to chi/pon/ron),
+  across hands and after the app was closed.
+- Reshuffle: deal the current hand again as often as you like before anyone has discarded.
 - At the start of each hand, see the winning hands your own tiles can make and pick one as a
   target; the tutor then steers toward it and says when another hand looks better.
 - A ▦ Group button by your hand (also in the menu and the start-of-hand panel) that shows your
