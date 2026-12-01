@@ -71,6 +71,7 @@ fun GameScreen(vm: GameViewModel) {
     val st = g.state
     var menu by remember { mutableStateOf(false) }
     var standings by remember { mutableStateOf(false) }
+    var doraHelp by remember { mutableStateOf(false) }
     val anim = remember(g) { TableAnimator() }
     vm.animator = anim
     anim.density = LocalDensity.current.density
@@ -83,12 +84,12 @@ fun GameScreen(vm: GameViewModel) {
         val h = maxHeight.value
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
-        val fixed = 38f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f)
+        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f)
         val panelMin = if (vm.tutorCollapsed) 60f else 190f
         val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
         anim.geo = geo
         Column(Modifier.fillMaxSize()) {
-            key(v) { Header(st, vm.labels, { standings = true }) { menu = true } }
+            key(v) { Header(st, vm.labels, { standings = true }, { menu = true }, { doraHelp = true }) }
             // Notices and yaku cards take the place of the hints, so they never cover the table.
             val slot = if (vm.tutorCollapsed) Modifier.heightIn(max = 170.dp) else Modifier.weight(1f)
             val notice = vm.notice
@@ -126,6 +127,7 @@ fun GameScreen(vm: GameViewModel) {
     if (menu) GameMenu(vm) { menu = false }
     if (standings) StandingsDialog(vm, g) { standings = false }
     if (vm.goalPicker) GoalPickerDialog(vm)
+    if (doraHelp) DoraDialog(vm, g) { doraHelp = false }
 }
 
 /** An opponent's riichi or call, shown in the hint area. The game waits for Continue (unless pausing is switched off). */
@@ -224,16 +226,26 @@ private fun StandingsDialog(vm: GameViewModel, g: Game, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Header(st: GameState, labels: Boolean, onScores: () -> Unit, onMenu: () -> Unit) {
+private fun Header(st: GameState, labels: Boolean, onScores: () -> Unit, onMenu: () -> Unit, onDora: () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().height(38.dp).background(Palette.FeltDark).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(44.dp).background(Palette.FeltDark).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Dora", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(4.dp))
-        for (ind in st.revealedDora) TileView(Tiles.doraFor(ind), 22.dp, labels = labels)
-        Spacer(Modifier.width(10.dp))
-        Text("Repeats ${st.honba} · Riichi bets ${st.riichiSticks}", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        // The bonus tiles: tap for an explanation.
+        Row(
+            Modifier.testTag("dora").clip(RoundedCornerShape(8.dp)).background(Palette.Gold.copy(alpha = .18f))
+                .border(1.dp, Palette.Gold, RoundedCornerShape(8.dp)).clickable(onClick = onDora).padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("DORA", color = Palette.Gold, fontSize = 11.sp, fontWeight = FontWeight.Black, lineHeight = 12.sp)
+                Text("bonus ⓘ", color = Palette.InkDim, fontSize = 9.sp, lineHeight = 10.sp)
+            }
+            Spacer(Modifier.width(4.dp))
+            for (ind in st.revealedDora) TileView(Tiles.doraFor(ind), 26.dp, labels = labels, outline = Palette.Gold, tint = Color(0xFFFFF1C4))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Repeats ${st.honba}\nRiichi bets ${st.riichiSticks}", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.weight(1f))
         Text("Scores", color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.FeltLight).clickable(onClick = onScores).padding(horizontal = 10.dp, vertical = 4.dp))
         Text("☰", color = Palette.Ink, fontSize = 24.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu).padding(horizontal = 8.dp))
@@ -312,6 +324,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
         }
         // In grouped mode the hand is shown as sets, pair, almost-sets and loose tiles, with gaps and coloured underlines.
         val grouped = vm.groupHand
+        val doraKinds = st.revealedDora.map { Tiles.doraFor(it) }.toSet()
         val order: List<Pair<Int, Int>> = remember(hand.toList(), grouped, pl.drawn, pl.melds.size) {
             if (!grouped) hand.indices.map { it to -1 }
             else {
@@ -351,6 +364,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 ) {
                     TileView(
                         t, tw, labels = vm.labels,
+                        tint = if (t in doraKinds) Color(0xFFFFF1C4) else null,
                         dim = acts.isNotEmpty() && !canTap,
                         outline = when { selected -> Palette.Gold; i == recIndex -> Palette.Good; i == targetIndex -> Palette.Blue; else -> null },
                     )
@@ -558,6 +572,7 @@ private fun Note(text: String, color: Color) {
 
 @Composable
 private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, info: CoachInfo?) {
+    KanChance(g, vm.version)
     FocusBox(vm, g, vm.version)
     TargetBox(vm, info)
     for (n in vm.planNotes) NoteBox(n, Palette.Blue)
@@ -1020,4 +1035,76 @@ private fun MyHandTab(vm: GameViewModel) {
         }
     }
     HandNowSection(vm, vm.coach)
+}
+
+/** Explains the dora: what the indicator means, which tiles are bonus tiles, and how many you hold. */
+@Composable
+private fun DoraDialog(vm: GameViewModel, g: Game, onClose: () -> Unit) {
+    val st = g.state
+    val me = st.players[HUMAN]
+    val unseen = Analysis.unseen(st, HUMAN)
+    val doras = st.revealedDora.map { Tiles.doraFor(it) }
+    val held = me.hand.count { it in doras } + me.melds.sumOf { m -> m.tiles.count { it in doras } }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose) { Text("Got it") } },
+        title = { Text("Dora: bonus tiles") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (ind in st.revealedDora) {
+                    val d = Tiles.doraFor(ind)
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            TileView(ind, 30.dp, labels = vm.labels)
+                            Text("indicator", fontSize = 10.sp, color = Palette.InkDim)
+                        }
+                        Text("  →  ", fontSize = 18.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            TileView(d, 30.dp, labels = vm.labels, outline = Palette.Gold, tint = Color(0xFFFFF1C4))
+                            Text("dora", fontSize = 10.sp, color = Palette.Gold, fontWeight = FontWeight.Bold)
+                        }
+                        Text("  ${unseen[d]} more still hidden", fontSize = 12.sp, color = Palette.InkDim)
+                    }
+                }
+                Text("The tile turned over in the dead wall is only the indicator. The dora is the NEXT tile after it: 3 → 4, 9 → 1, East → South → West → North → East, White → Green → Red → White.",
+                    fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                Text("Every dora in your winning hand adds 1 han. A pair of dora adds 2, a triplet 3. That can turn a cheap hand into a big one.",
+                    fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(if (held == 0) "You hold no dora right now." else "You hold $held dora right now: +$held han if you win. They are tinted gold in your hand.",
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Gold, modifier = Modifier.padding(top = 6.dp))
+                Text("What to aim for: keep dora when they fit your hand, and use them in sets. But dora are not a yaku: you still need a yaku (like riichi) to win.",
+                    fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("More dora appear when someone makes a kan (a new indicator is turned over each time). If you win after riichi, the tiles under the indicators are turned over too: ura dora, an extra surprise bonus.",
+                    fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                Text("Where are they? The last 14 tiles of the wall are the dead wall: replacement tiles for kans plus the indicators. Nobody draws from it normally. It's the lighter tile in the ring in the middle of the table.",
+                    fontSize = 12.sp, lineHeight = 16.sp, color = Palette.InkDim, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+    )
+}
+
+/** When you can make a kan: the chance that the replacement tile from the dead wall wins straight away (Rinshan Kaihou). */
+@Composable
+private fun KanChance(g: Game, v: Int) {
+    if (v < 0) return
+    val st = g.state
+    if (!(st.phase == Phase.DISCARD && st.turn == HUMAN)) return
+    val acts = g.legalActions(HUMAN)
+    val kan = acts.firstOrNull { it is Action.ClosedKan || it is Action.AddedKan } ?: return
+    val pl = st.players[HUMAN]
+    val k = if (kan is Action.ClosedKan) kan.tile else (kan as Action.AddedKan).tile
+    val c = pl.counts()
+    val meldsAfter = pl.melds.size + if (kan is Action.ClosedKan) 1 else 0
+    if (kan is Action.ClosedKan) c[k] -= 4 else c[k] -= 1
+    val waits = mahjong.engine.Shanten.waits(c, meldsAfter)
+    val unseen = Analysis.unseen(st, HUMAN)
+    val hidden = unseen.sum().coerceAtLeast(1)
+    val text = if (waits.isEmpty()) {
+        "If you kan now, you draw a replacement tile from the dead wall. Your hand would not be ready yet, so it can't win straight away (no Rinshan Kaihou this time)."
+    } else {
+        val good = waits.sumOf { unseen[it] }
+        "If you kan now, the replacement tile wins straight away (Rinshan Kaihou) about ${"%.0f".format(good * 100.0 / hidden)}% of the time: $good of your winning tiles (${Tiles.names(waits)}) are among the $hidden tiles you can't see." +
+            if (st.focus == mahjong.engine.Focus.RINSHAN) " In focus training the replacement tile has been set up for you; in a normal game this is your real chance." else ""
+    }
+    Text(text, color = Palette.Gold, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
 }

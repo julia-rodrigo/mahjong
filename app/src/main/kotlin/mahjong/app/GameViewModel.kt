@@ -206,6 +206,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         startFramesIfNeeded(g)
         val before = st.events.size
         g.act(p, a)
+        movedSinceSnapshot = true
         if (st.events.size == before && st.phase != Phase.HAND_END) return
         if (st.phase == Phase.HAND_END) saveWins(st)
         if (p != HUMAN && st.phase != Phase.HAND_END) noticeFor(g, st.events.subList(before, st.events.size).toList())
@@ -392,7 +393,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun changed() {
         version++
-        game?.let { g -> if (HUMAN !in g.actors()) undoCount = snapshots.size }
+        game?.let { g -> if (HUMAN !in g.actors() || movedSinceSnapshot) undoCount = snapshots.size }
         saveNow()
         refreshCoach()
         refreshHandNow()
@@ -446,6 +447,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private class Snapshot(val json: String, val frames: Int, val serial: Int)
     private val snapshots = mutableListOf<Snapshot>()
+    /** True once anyone has acted since the last saved decision. */
+    private var movedSinceSnapshot = false
     private var snapshotSerial = -1
     /** Number of your earlier decisions you can go back to. */
     var undoCount by mutableIntStateOf(0)
@@ -454,6 +457,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Every decision of the game is kept, so you can undo as far back as you like (across hands too). */
     private fun pushSnapshot(g: Game, text: String) {
         if (snapshots.lastOrNull()?.json != text) snapshots.add(Snapshot(text, frames.size, g.state.handSerial))
+        movedSinceSnapshot = false
         while (snapshots.size > 3000) snapshots.removeAt(0)
         undoCount = snapshots.size - 1
     }
@@ -461,8 +465,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Goes back to your previous decision, as many times as you like, even into earlier hands. */
     fun undo() {
         val g = game ?: return
-        val cur = json.encodeToString(GameState.serializer(), g.state)
-        if (snapshots.lastOrNull()?.json == cur) snapshots.removeAt(snapshots.size - 1)
+        // Standing at the last saved decision: go one further back. Otherwise return to that decision.
+        if (!movedSinceSnapshot && snapshots.isNotEmpty()) snapshots.removeAt(snapshots.size - 1)
         val snap = snapshots.lastOrNull() ?: return
         loop?.cancel()
         notice = null
@@ -477,6 +481,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         resetTurnUi()
         undoCount = snapshots.size - 1
         changed()
+        movedSinceSnapshot = false
         runAi()
     }
 

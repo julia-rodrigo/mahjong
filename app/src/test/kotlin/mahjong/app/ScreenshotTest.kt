@@ -222,6 +222,8 @@ class ScreenshotTest {
                 rule.runOnUiThread { vm.tutorTab = 2 }; shot("13-compare")
                 rule.runOnUiThread { vm.setTutorCollapsedPref(true) }; shot("27-collapsed")
                 rule.runOnUiThread { vm.setTutorCollapsedPref(false) }
+                rule.onNodeWithTag("dora").performClick(); shot("58-dora-help")
+                rule.onNodeWithText("Got it").performClick()
                 rule.runOnUiThread { vm.tutorTab = 6 }; shot("38-my-hand")
                 rule.onNodeWithTag("group-toggle").performClick(); shot("40-grouped-hand")
                 assertTrue(vm.groupHand)

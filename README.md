@@ -62,6 +62,8 @@ Later versions install over the old one and keep your saved game.
   the tutor steers toward it, says how far away it is, and suggests an easier hand when there is one.
 - Focus training: pick Rinshan Kaihou, making a kan, or any yaku; every hand is dealt close to it,
   the missing tiles arrive within a few draws, and a coach says what to do at each step.
+- A clear, tappable dora display that explains the indicator, the bonus tiles and the dead wall;
+  dora in your hand are tinted gold; the chance that a kan's replacement tile wins is shown.
 - Study mode: show the other players' hidden tiles face up to see the whole game.
 - Wall practice in 4 levels: alone, then adding one computer player at a time (no calls), with an
   intro for each level, every discard graded, and a button to play a real game at that size.
