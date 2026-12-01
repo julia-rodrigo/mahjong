@@ -488,8 +488,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun appendUndoFile(s: Snapshot) {
         val label = s.label.toByteArray()
-        viewModelScope.launch(io) {
+        // Small and only on your own moves, so it is written straight away.
+        run {
             runCatching {
+                undoFile.parentFile?.mkdirs()
                 java.io.DataOutputStream(java.io.FileOutputStream(undoFile, true).buffered()).use { out ->
                     out.writeInt(s.serial); out.writeInt(s.frames)
                     out.writeInt(label.size); out.write(label)
@@ -501,7 +503,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun popUndoFile() {
-        viewModelScope.launch(io) {
+        run {
             runCatching {
                 if (undoOffsets.isNotEmpty()) undoOffsets.removeAt(undoOffsets.size - 1)
                 java.io.RandomAccessFile(undoFile, "rw").use { it.setLength(undoOffsets.lastOrNull() ?: 0L) }
@@ -510,7 +512,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun clearUndoFile() {
-        viewModelScope.launch(io) { runCatching { undoOffsets.clear(); undoFile.delete() } }
+        runCatching { undoOffsets.clear(); undoFile.delete() }
     }
 
     /** Reads the undo history back after the app was closed. */
@@ -644,7 +646,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         aiModes[p] = now
     }
 
-    fun saveNow() {
+    /** Saves the game. [sync] writes straight away (used when the app goes into the background). */
+    fun saveNow(sync: Boolean = false) {
         val g = game ?: return
         if (g.state.phase == Phase.GAME_END) {
             hasSave = false
@@ -654,11 +657,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         // A failed save must never interrupt the game.
         val text = runCatching { json.encodeToString(SaveData.serializer(), SaveData(g.state, difficulty.name)) }.getOrNull() ?: return
         hasSave = true
-        viewModelScope.launch(io) {
-            val tmp = File(saveFile.path + ".tmp")
-            tmp.writeText(text)
-            tmp.renameTo(saveFile)
+        val write = {
+            runCatching {
+                saveFile.parentFile?.mkdirs()
+                val tmp = File(saveFile.path + ".tmp")
+                tmp.writeText(text)
+                tmp.renameTo(saveFile)
+            }
         }
+        if (sync) synchronized(saveFile) { write() } else viewModelScope.launch(io) { synchronized(saveFile) { write() } }
     }
 
     /** Advice for the human's current decision, or null when it is not their move. */

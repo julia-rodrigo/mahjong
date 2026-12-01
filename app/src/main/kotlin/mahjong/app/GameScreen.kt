@@ -176,20 +176,15 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
                 Text("Show my hand grouped into sets", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(vm.groupHand, vm::setGroupHandPref)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChooseGoalButton(vm)
-                Spacer(Modifier.width(8.dp))
-                ReshuffleButton(vm)
-            }
             if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             HandNowSection(vm, null)
         }
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (vm.startWaits) "The game waits for you" else "Starts in a few seconds",
-                color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("Start the hand ▶", color = Palette.OnGold, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("start-hand").clip(RoundedCornerShape(16.dp)).background(Palette.Gold)
-                    .clickable { vm.startPanel = false }.padding(horizontal = 14.dp, vertical = 8.dp))
+        // Always visible, whatever the screen size: reshuffle, pick a goal, start.
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (vm.canReshuffle) BigButton("🔀 Reshuffle" + if (vm.reshuffles > 0) " ${vm.reshuffles}" else "", vm::reshuffle,
+                Modifier.testTag("reshuffle").weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("🎯 Goal", { vm.goalPicker = true }, Modifier.testTag("choose-goal").weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
+            BigButton("Start ▶", { vm.startPanel = false }, Modifier.testTag("start-hand").weight(1f))
         }
     }
 }

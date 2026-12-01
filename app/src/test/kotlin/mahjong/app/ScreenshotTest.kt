@@ -367,22 +367,28 @@ class ScreenshotTest {
                 moves++
             }
         }
-        rule.runOnUiThread { vm.saveNow() }
+        rule.runOnUiThread { vm.saveNow(sync = true) }
+        // (the view model factory may hand us an earlier test's Application, so use the view model's own)
+        val app = vm.getApplication<android.app.Application>()
         // wait for the background writes to finish
-        val undoBin = java.io.File(rule.activity.application.filesDir, "undo.bin")
+        val undoBin = java.io.File(app.filesDir, "undo.bin")
         var last = -1L
         var stable = 0
         var waited = 0
-        while (stable < 5 && waited++ < 60) { Thread.sleep(100); val l = undoBin.length(); if (l == last && l > 0) stable++ else { stable = 0; last = l } }
+        while (stable < 5 && waited++ < 300) { Thread.sleep(100); val l = undoBin.length(); if (l == last && l > 0) stable++ else { stable = 0; last = l } }
         rule.waitForIdle()
         val before = vm.undoCount
         assertTrue("each of our moves was recorded: $before", before >= 3)
-        val dir = rule.activity.application.filesDir
+        val dir = app.filesDir
         println("RESTART undo.bin=${java.io.File(dir, "undo.bin").length()} save=${java.io.File(dir, "save.json").length()}")
+        val saveF = java.io.File(app.filesDir, "save.json")
+        var sw = 0
+        while (saveF.length() == 0L && sw++ < 300) Thread.sleep(100)
         // a brand new view model, as after Android closed the app
         lateinit var fresh: GameViewModel
-        rule.runOnUiThread { fresh = GameViewModel(rule.activity.application); fresh.splashTip = null; fresh.resume() }
+        rule.runOnUiThread { fresh = GameViewModel(app); fresh.splashTip = null; fresh.resume() }
         rule.waitForIdle()
+        println("RESTART2 freshGame=${fresh.game != null} undo=${fresh.undoCount} file=${undoBin.length()} save=${java.io.File(app.filesDir, "save.json").length()}")
         assertTrue("undo history is back after a restart: ${fresh.undoCount} of $before", fresh.undoCount >= before - 2)
         rule.runOnUiThread { fresh.undo() }
         rule.waitForIdle()
