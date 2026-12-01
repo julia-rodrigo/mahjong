@@ -135,6 +135,8 @@ class ScreenshotTest {
         assertEquals(hn, vm.game!!.state.handName)
         assertEquals(2, vm.reshuffles)
         assertEquals(3, vm.dealCount)
+        assertEquals("each deal shows how far from ready it is", 3, vm.dealAway.size)
+        rule.onNodeWithTag("deal-ready").assertExists()
         shot("60-reshuffled")
         // back to the first deal, then forward again
         rule.onNodeWithTag("deal-first").performClick()

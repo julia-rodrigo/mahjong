@@ -133,6 +133,15 @@ fun GameScreen(vm: GameViewModel) {
     if (vm.askUndoPrevious) UndoPreviousDialog(vm, st.handName)
 }
 
+/** "2 tiles from ready", "ready!" and so on, with a colour: green when ready, gold when close. */
+fun readyShort(shanten: Int, oneDiscardAway: Boolean): Pair<String, Color> = when {
+    shanten < 0 -> "complete!" to Palette.Good
+    shanten == 0 && oneDiscardAway -> "one discard from ready" to Palette.Gold
+    shanten == 0 -> "READY" to Palette.Good
+    shanten == 1 -> "1 tile from ready" to Palette.Gold
+    else -> "$shanten tiles from ready" to Palette.Warn
+}
+
 /** Undo stops at the deal of the hand; going further back asks first. */
 @Composable
 private fun UndoPreviousDialog(vm: GameViewModel, handName: String) {
@@ -162,6 +171,18 @@ fun ShuffleBar(vm: GameViewModel, modifier: Modifier = Modifier, withButton: Boo
             Text("Shuffle:", color = Palette.InkDim, fontSize = 12.sp)
             chip("Neutral", "shuffle-neutral", on = !vm.shuffleTowardGoal) { vm.setShuffleTowardGoalPref(false) }
             chip("🎯 Toward goal", "shuffle-goal", on = vm.shuffleTowardGoal) { vm.setShuffleTowardGoalPref(true) }
+        }
+        vm.game?.let { g ->
+            val away = vm.tilesFromReady(g.state)
+            val (t, c) = readyShort(away, g.state.players[HUMAN].hand.size == 14)
+            Text("This deal: $t", color = c, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.testTag("deal-ready").padding(top = 4.dp, start = 2.dp))
+        }
+        if (vm.dealAway.size > 1) Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Deals:", color = Palette.InkDim, fontSize = 12.sp)
+            val best = vm.dealAway.minOrNull()
+            vm.dealAway.forEachIndexed { i, a ->
+                chip("#${i + 1}: ${if (a <= 0) "ready" else "$a away"}${if (a == best) " ★" else ""}", "deal-$i", on = i == vm.dealIndex) { vm.goToDeal(i) }
+            }
         }
         if (vm.dealCount > 1) Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Deal ${vm.dealIndex + 1} of ${vm.dealCount}", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -365,6 +386,8 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 color = if (acts.isNotEmpty()) Palette.Gold else Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             )
             if (pl.riichi) Text("  RIICHI", color = Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            vm.handNow?.let { hn -> if (vm.tutorLevel != TutorLevel.OFF) { val (t, c) = readyShort(hn.shanten, hn.tiles == 14 && hn.readyDiscards.isNotEmpty())
+                Text("  · $t", color = c, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("hand-ready")) } }
             Spacer(Modifier.weight(1f))
             if (danger != null) Text("bar = danger vs riichi  ", color = Palette.InkDim, fontSize = 11.sp)
             if (unseen != null) Text("×n = copies left  ", color = Palette.InkDim, fontSize = 11.sp)

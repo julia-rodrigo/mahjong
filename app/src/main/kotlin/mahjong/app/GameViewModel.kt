@@ -3,6 +3,7 @@ package mahjong.app
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -634,7 +635,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var dealCount by mutableIntStateOf(1)
         private set
 
-    private fun clearDeals() { deals.clear(); dealIndex = 0; dealCount = 1; reshuffles = 0 }
+    /** How many tiles from ready your starting hand was in each deal (0 = ready), same order as [deals]. */
+    val dealAway = mutableStateListOf<Int>()
+
+    private fun clearDeals() { deals.clear(); dealAway.clear(); dealIndex = 0; dealCount = 1; reshuffles = 0 }
+
+    /** How many tiles your starting hand is from ready (0 = ready, -1 = already complete). */
+    fun tilesFromReady(st: GameState): Int {
+        val pl = st.players[HUMAN]
+        // All the tiles you hold, so it matches the hand header (the dealer starts with 14).
+        return runCatching { Shanten.shanten(pl.counts(), pl.melds.size) }.getOrDefault(0)
+    }
 
     /** Shuffle toward the goal you picked (true), or a plain random shuffle (false, the default). */
     var shuffleTowardGoal by mutableStateOf(prefs.getBoolean("shuffleTowardGoal", false))
@@ -656,12 +667,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game ?: return
         if (!canReshuffle) return
         loop?.cancel()
-        if (deals.isEmpty()) deals.add(packState(g.state))
+        if (deals.isEmpty()) { deals.add(packState(g.state)); dealAway.add(tilesFromReady(g.state)) }
         dropDealSnapshot(g)
         val goal = target
         if (shuffleTowardGoal && goal != null && focus == null) g.dealToward(40) { mahjong.engine.Goals.dealScore(goal, it, HUMAN) }
         else g.startHand()
         deals.add(packState(g.state))
+        dealAway.add(tilesFromReady(g.state))
         dealIndex = deals.size - 1
         afterDeal(g)
     }
