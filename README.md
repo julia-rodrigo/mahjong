@@ -75,7 +75,8 @@ Later versions install over the old one and keep your saved game.
   end-of-hand screen has a "Table" button to study the final board.
 - Notices pause the game for a few seconds (tap to continue sooner); "until I tap" and "don't
   pause" are options.
-- Undo: go back to your earlier decisions in the current hand, even after it has ended.
+- Unlimited undo: go back through every decision of the game, across hands, even from the
+  game-over screen.
 - At the start of each hand, see the winning hands your own tiles can make and pick one as a
   target; the tutor then steers toward it and says when another hand looks better.
 - A ▦ Group button by your hand (also in the menu and the start-of-hand panel) that shows your

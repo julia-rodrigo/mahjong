@@ -355,6 +355,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newGame() {
         loop?.cancel()
+        snapshots.clear()
+        undoCount = 0
         game = Game.create(GameConfig(eastOnly = eastOnly, players = players))
         showDealTip()
         resetTurnUi()
@@ -390,6 +392,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun changed() {
         version++
+        game?.let { g -> if (HUMAN !in g.actors()) undoCount = snapshots.size }
         saveNow()
         refreshCoach()
         refreshHandNow()
@@ -441,21 +444,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         refreshCoach(force = true)
     }
 
-    private class Snapshot(val json: String, val frames: Int)
+    private class Snapshot(val json: String, val frames: Int, val serial: Int)
     private val snapshots = mutableListOf<Snapshot>()
     private var snapshotSerial = -1
     /** Number of your earlier decisions you can go back to. */
     var undoCount by mutableIntStateOf(0)
         private set
 
+    /** Every decision of the game is kept, so you can undo as far back as you like (across hands too). */
     private fun pushSnapshot(g: Game, text: String) {
-        if (g.state.handSerial != snapshotSerial) { snapshotSerial = g.state.handSerial; snapshots.clear() }
-        if (snapshots.lastOrNull()?.json != text) snapshots.add(Snapshot(text, frames.size))
-        while (snapshots.size > 40) snapshots.removeAt(0)
+        if (snapshots.lastOrNull()?.json != text) snapshots.add(Snapshot(text, frames.size, g.state.handSerial))
+        while (snapshots.size > 3000) snapshots.removeAt(0)
         undoCount = snapshots.size - 1
     }
 
-    /** Goes back to your previous decision in this hand. */
+    /** Goes back to your previous decision, as many times as you like, even into earlier hands. */
     fun undo() {
         val g = game ?: return
         val cur = json.encodeToString(GameState.serializer(), g.state)
@@ -467,7 +470,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         peekTable = false
         val st = json.decodeFromString(GameState.serializer(), snap.json)
         game = Game(st)
-        while (frames.size > snap.frames) frames.removeAt(frames.size - 1)
+        if (snap.serial == framesSerial) { while (frames.size > snap.frames) frames.removeAt(frames.size - 1) }
+        else { frames.clear(); framesSerial = -1 }
         savedSerial = -1
         eventMark = maxOf(0, st.events.size - 3)
         resetTurnUi()

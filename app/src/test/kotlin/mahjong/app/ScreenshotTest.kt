@@ -247,6 +247,26 @@ class ScreenshotTest {
         }
         val g = vm.game!!
         assertEquals("steps=$steps turn=${g.state.turn} actors=${g.actors()} acts=${g.legalActions(HUMAN)} rec=${vm.advice()?.recommended} hand=${g.state.handName} wall=${g.state.wall.size}", Phase.GAME_END, g.state.phase)
+        // undo works as many times as we like, back through earlier hands
+        val serialAtEnd = g.state.handSerial
+        var undos = 0
+        while (vm.undoCount > 0 && undos < 500) { rule.runOnUiThread { vm.undo() }; undos++ }
+        rule.waitForIdle()
+        println("UNDO steps=$undos serial $serialAtEnd -> ${vm.game!!.state.handSerial}")
+        assertTrue("undo goes back into earlier hands", vm.game!!.state.handSerial < serialAtEnd)
+        assertTrue("many undos", undos > 20)
+        // play to the end again
+        rule.runOnUiThread { vm.setAuto(true) }
+        var back = 0
+        while (vm.game!!.state.phase != Phase.GAME_END && back++ < 20000) {
+            rule.mainClock.advanceTimeBy(200)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (vm.game!!.state.phase == Phase.HAND_END) rule.runOnUiThread { vm.nextHand() }
+            vm.notice?.let { rule.runOnUiThread { vm.dismissNotice() } }
+            if (vm.startPanel) rule.runOnUiThread { vm.startPanel = false }
+        }
+        rule.runOnUiThread { vm.setAuto(false) }
+        assertEquals(Phase.GAME_END, vm.game!!.state.phase)
         // after riichi the game waited for the player to discard (auto-discard is off by default)
         if (humanRiichi) assertTrue("game should wait for the player after riichi", taken.contains("riichi-waits-for-me"))
         // every win was saved

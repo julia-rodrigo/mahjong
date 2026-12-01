@@ -175,6 +175,10 @@ fun GameOverOverlay(vm: GameViewModel, g: Game) {
         }
         Spacer(Modifier.height(20.dp))
         BigButton("New game", vm::newGame, Modifier.fillMaxWidth())
+        if (vm.undoCount > 0) {
+            Spacer(Modifier.height(10.dp))
+            BigButton("↶ Undo my last move", vm::undo, Modifier.fillMaxWidth(), color = Palette.FeltLight, textColor = Palette.Ink)
+        }
         Spacer(Modifier.height(10.dp))
         BigButton("Main menu", vm::quitToHome, Modifier.fillMaxWidth(), color = Palette.FeltLight, textColor = Palette.Ink)
     }
