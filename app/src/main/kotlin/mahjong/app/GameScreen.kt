@@ -125,6 +125,7 @@ fun GameScreen(vm: GameViewModel) {
     }
     if (menu) GameMenu(vm) { menu = false }
     if (standings) StandingsDialog(vm, g) { standings = false }
+    if (vm.goalPicker) GoalPickerDialog(vm)
 }
 
 /** An opponent's riichi or call, shown in the hint area. The game waits for Continue (unless pausing is switched off). */
@@ -173,6 +174,7 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
                 Text("Show my hand grouped into sets", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(vm.groupHand, vm::setGroupHandPref)
             }
+            ChooseGoalButton(vm)
             if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             HandNowSection(vm, null)
         }
@@ -515,6 +517,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
             }
             if (advice == null) {
                 FocusBox(vm, g, vm.version)
+    TargetBox(vm, info)
                 if (st.phase == Phase.DISCARD || st.phase == Phase.RESPOND) {
                     val who = if (st.turn == HUMAN) "Discarding your drawn tile (you are in riichi)…" else "${PLAYER_NAMES[st.turn]} is thinking…"
                     Text(who, color = Palette.Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
@@ -556,6 +559,7 @@ private fun Note(text: String, color: Color) {
 @Composable
 private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, info: CoachInfo?) {
     FocusBox(vm, g, vm.version)
+    TargetBox(vm, info)
     for (n in vm.planNotes) NoteBox(n, Palette.Blue)
     val events = st.events.drop(vm.eventMark.coerceAtMost(st.events.size))
     for (m in Tutor.missedWins(g, HUMAN, events, PLAYER_NAMES)) Note(m, Palette.Warn)
@@ -575,7 +579,6 @@ private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, in
                 color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
-    TargetBox(vm, info)
     if (shown.status.isNotEmpty()) Text(shown.status, color = Palette.InkDim, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp))
     if (shown.improving.isNotEmpty() && shown.improving.size <= 12) {
         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -636,7 +639,9 @@ private fun PlanTiles(plan: HandPlan, labels: Boolean, w: Dp) {
 @Composable
 private fun PlanTab(vm: GameViewModel, info: CoachInfo?) {
     val plans = info?.plans ?: return
-    Text("Finished hands you can build from your tiles", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    ChooseGoalButton(vm)
+    TargetBox(vm, info)
+    Text("Finished hands you can build from your tiles", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
     Text("Tiles with a green outline are the ones you still need. The closest and most valuable hands come first.", color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
     plans.forEachIndexed { i, plan ->
         Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.FeltDark).padding(8.dp)) {
@@ -888,7 +893,7 @@ private fun HandNowSection(vm: GameViewModel, info: CoachInfo?) {
     }
 }
 
-/** Shows the player's chosen target hand and how to keep heading for it. */
+/** Shows the player's chosen goal and how to keep heading for it. */
 @Composable
 private fun TargetBox(vm: GameViewModel, info: CoachInfo?) {
     val t = vm.target ?: return
@@ -896,17 +901,16 @@ private fun TargetBox(vm: GameViewModel, info: CoachInfo?) {
     Column(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Blue.copy(alpha = .14f))
         .border(1.dp, Palette.Blue, RoundedCornerShape(10.dp)).padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Your target: $t", color = Palette.Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Your goal: $t", color = Palette.Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Change", color = Palette.Ink, fontSize = 12.sp, modifier = Modifier.clickable { vm.goalPicker = true }.padding(4.dp))
             Text("Clear", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.clickable { vm.chooseTarget(null) }.padding(4.dp))
         }
         when {
             info == null -> Text("Thinking…", color = Palette.InkDim, fontSize = 12.sp)
-            ta == null && info.rows.isNotEmpty() -> Text("Your tiles can no longer make this hand. Pick a new target in \"Hand plan\".", color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp)
             ta != null -> {
-                Text("To keep heading for it, discard ${Tiles.name(ta.tile)} (blue outline). You would still need ${ta.plan.needed.distinct().joinToString(", ") { Tiles.name(it) }}.",
-                    color = Palette.Ink, fontSize = 12.sp, lineHeight = 16.sp)
+                Text(ta.text, color = Palette.Ink, fontSize = 12.sp, lineHeight = 16.sp)
                 ta.bestOverall?.let { b ->
-                    Text("Tip: ${b.label} looks even better right now (needs ${b.needed.size} vs ${ta.plan.needed.size}, about ${b.han} han).",
+                    Text("Tip: ${b.label} looks easier right now (needs ${b.needed.size}, about ${b.han} han). You can keep your goal, or switch.",
                         color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
                     Text("Switch to ${b.family}", color = Palette.OnGold, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Gold).clickable { vm.chooseTarget(b.family) }.padding(horizontal = 10.dp, vertical = 4.dp))
@@ -914,6 +918,42 @@ private fun TargetBox(vm: GameViewModel, info: CoachInfo?) {
             }
         }
     }
+}
+
+/** A button that opens the list of goals. */
+@Composable
+fun ChooseGoalButton(vm: GameViewModel) {
+    Text(if (vm.target == null) "🎯 Choose a goal (any hand)" else "🎯 Goal: ${vm.target} · change", color = Palette.OnGold, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.testTag("choose-goal").padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Palette.Gold)
+            .clickable { vm.goalPicker = true }.padding(horizontal = 12.dp, vertical = 6.dp))
+}
+
+/** Every goal you can pick, with the ones that suit your tiles marked. */
+@Composable
+fun GoalPickerDialog(vm: GameViewModel) {
+    val recommended = (vm.coach?.plans.orEmpty() + vm.handNow?.plans.orEmpty()).map { it.family }.toSet()
+    val goals = mahjong.engine.Goals.all.sortedByDescending { it in recommended }
+    AlertDialog(
+        onDismissRequest = { vm.goalPicker = false },
+        confirmButton = { TextButton({ vm.goalPicker = false }) { Text("Close") } },
+        dismissButton = { if (vm.target != null) TextButton({ vm.chooseTarget(null); vm.goalPicker = false }) { Text("No goal") } },
+        title = { Text("Choose your goal") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Pick any hand, even if it isn't the easiest. ★ = suits your tiles right now. The tutor will steer toward your goal and say if another one looks easier.",
+                    fontSize = 12.sp, color = Palette.InkDim, lineHeight = 16.sp)
+                for (gName in goals) {
+                    val on = gName == vm.target
+                    Column(Modifier.testTag("goal-$gName").padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(if (on) Palette.Blue.copy(alpha = .2f) else Palette.FeltDark).clickable { vm.chooseTarget(gName); vm.goalPicker = false }.padding(8.dp)) {
+                        Text((if (gName in recommended) "★ " else "") + gName + if (on) "  ✓" else "", fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            color = if (gName in recommended) Palette.Gold else Palette.Ink)
+                        Text(mahjong.engine.Goals.describe(gName), fontSize = 12.sp, color = Palette.InkDim, lineHeight = 16.sp)
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** "Aim for this" / "✓ Target" chip for a planned hand. */

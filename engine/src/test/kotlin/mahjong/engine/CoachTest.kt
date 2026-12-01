@@ -185,3 +185,31 @@ class TargetTest {
         assertTrue(t.plan.yaku.contains(Yaku.TANYAO))
     }
 }
+
+class GoalTest {
+    private fun game(hand: String): Game {
+        val g = Game.create(GameConfig(), kotlin.random.Random(6))
+        val st = g.state
+        st.dealer = 0; st.turn = 0; st.phase = Phase.DISCARD; st.callsMade = true
+        st.players[0].hand.clear(); st.players[0].hand.addAll(Tiles.parse(hand)); st.players[0].drawn = st.players[0].hand.last()
+        return g
+    }
+
+    @Test fun kanGoalKeepsTheTriplet() {
+        val g = game("999p123m456s78s5p1z2z")
+        val a = Goals.advise(g, 0, Focus.RINSHAN)
+        assertTrue(a.tile != Tiles.parse("9p")[0], "never throw the triplet")
+        assertTrue(a.text.contains("three 9-pin"), a.text)
+    }
+
+    @Test fun flushGoalThrowsOtherSuits() {
+        val g = game("1234567m9m19p5s1z2z")
+        val a = Goals.advise(g, 0, Yaku.CHINITSU.english)
+        assertTrue(a.tile != null && (a.tile >= 9), "discard a non-man tile, got ${a.tile}")
+    }
+
+    @Test fun everyGoalGivesAdvice() {
+        val g = game("234m456p678s19p5s3z4z")
+        for (goal in Goals.all) assertTrue(Goals.advise(g, 0, goal).text.isNotBlank(), goal)
+    }
+}

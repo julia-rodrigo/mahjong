@@ -58,6 +58,8 @@ Later versions install over the old one and keep your saved game.
 - The tutor explains when riichi is optional because your hand already has a yaku.
 - The beginner lesson is a 43-slide deck (including seats, winds and dragons), one rule per slide, with right and wrong examples and
   "swap one tile" demonstrations.
+- Choose any goal yourself (Rinshan Kaihou, a kan, or any yaku), even if it isn't the easiest:
+  the tutor steers toward it, says how far away it is, and suggests an easier hand when there is one.
 - Focus training: pick Rinshan Kaihou, making a kan, or any yaku; every hand is dealt close to it,
   the missing tiles arrive within a few draws, and a coach says what to do at each step.
 - Study mode: show the other players' hidden tiles face up to see the whole game.

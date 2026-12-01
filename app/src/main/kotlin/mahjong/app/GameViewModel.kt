@@ -146,7 +146,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun aimForFocus() {
         val f = focus ?: return
-        mahjong.engine.Focus.family(f)?.let { chooseTarget(it) }
+        chooseTarget(mahjong.engine.Focus.family(f) ?: f)
     }
 
     /** While focusing, computer players don't call, so the prepared tiles reach you as planned. */
@@ -401,7 +401,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game
         if (g == null || HUMAN !in g.actors()) { coach = null; planNotes = emptyList(); return }
         val st = g.state
-        if (st.handSerial != targetSerial) { target = st.focus?.let { mahjong.engine.Focus.family(it) }; targetSerial = st.handSerial }
+        // A goal you chose stays until you change it; in focus training it follows the focus.
+        if (st.handSerial != targetSerial) { st.focus?.let { f -> target = mahjong.engine.Focus.family(f) ?: f }; targetSerial = st.handSerial }
         if (st.handSerial != coachSerial) {
             coachSerial = st.handSerial
             prevMode = null; lastFamily = null; announcedFamily = null
@@ -428,10 +429,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The kind of hand the player chose to aim for (a yaku name), or null. Reset every hand. */
-    var target by mutableStateOf<String?>(null)
+    var target by mutableStateOf<String?>(prefs.getString("goal", null))
         private set
+    /** Shows the list of goals to choose from. */
+    var goalPicker by mutableStateOf(false)
     private var targetSerial = -1
-    fun chooseTarget(family: String?) { target = family; targetSerial = game?.state?.handSerial ?: -1; refreshCoach(force = true) }
+    fun chooseTarget(family: String?) {
+        target = family
+        prefs.edit().putString("goal", family).apply()
+        targetSerial = game?.state?.handSerial ?: -1
+        refreshCoach(force = true)
+    }
 
     private class Snapshot(val json: String, val frames: Int)
     private val snapshots = mutableListOf<Snapshot>()

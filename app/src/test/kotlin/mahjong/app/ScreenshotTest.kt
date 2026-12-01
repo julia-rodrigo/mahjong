@@ -130,6 +130,10 @@ class ScreenshotTest {
         repeat(30) { Thread.sleep(20); rule.waitForIdle() }
         val dealerIsBot = vm.game!!.state.dealer != HUMAN
         if (dealerIsBot) assertEquals("waits at the start panel", evStart, vm.game!!.state.events.size)
+        rule.onNodeWithTag("choose-goal").performClick()
+        shot("56-goal-picker")
+        rule.onNodeWithTag("goal-${mahjong.engine.Focus.RINSHAN}").performScrollTo().performClick()
+        assertEquals(mahjong.engine.Focus.RINSHAN, vm.target)
         rule.onNodeWithTag("start-hand").performClick()
         rule.runOnUiThread { vm.setDealTipsPref(false) }
         val taken = HashSet<String>()
@@ -182,6 +186,12 @@ class ScreenshotTest {
                 rec is Action.Riichi -> once("06-riichi")
                 st.players[1].riichi || st.players[2].riichi || st.players[3].riichi -> once("09-defence")
                 st.players[HUMAN].discards.size == 3 -> once("04-turn")
+            }
+            if (vm.target != null && st.phase == Phase.DISCARD && vm.coach?.target != null && taken.add("goal")) {
+                assertTrue(vm.coach!!.target!!.text.isNotBlank())
+                shot("57-goal-advice")
+                rule.runOnUiThread { vm.chooseTarget(null) }
+                continue
             }
             if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 3 && rec is Action.Discard && !st.players[HUMAN].riichi && taken.add("undo")) {
                 // undo: act, then go back to this very decision

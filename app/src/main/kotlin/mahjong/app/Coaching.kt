@@ -25,7 +25,7 @@ class CoachInfo(
     /** What the hand would be worth on each winning tile, when it is (or will be) ready. */
     val values: List<WaitValue>,
     /** Advice for reaching the hand the player chose, if any. */
-    val target: Coach.TargetAdvice? = null,
+    val target: mahjong.engine.GoalAdvice? = null,
 ) {
     companion object {
         fun compute(g: Game, target: String? = null): CoachInfo {
@@ -57,7 +57,7 @@ class CoachInfo(
                 pl.hand.distinct().associateWith { Analysis.danger(st, HUMAN, it, unseen) }
             }
             val values = if (shanten == 0 && handOk) Reader.waitValues(g, HUMAN, counts, pl.melds) else emptyList()
-            val tAdvice = if (target != null && myTurn && !pl.riichi) runCatching { Coach.targetDiscard(g, HUMAN, target) }.getOrNull() else null
+            val tAdvice = if (target != null && !pl.riichi) runCatching { mahjong.engine.Goals.advise(g, HUMAN, target) }.getOrNull() else null
             return CoachInfo(plans, rows, summary, safety, mode, shanten, danger, values, tAdvice)
         }
     }
