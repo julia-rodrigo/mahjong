@@ -176,7 +176,11 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
                 Text("Show my hand grouped into sets", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(vm.groupHand, vm::setGroupHandPref)
             }
-            ChooseGoalButton(vm)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChooseGoalButton(vm)
+                Spacer(Modifier.width(8.dp))
+                ReshuffleButton(vm)
+            }
             if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             HandNowSection(vm, null)
         }
@@ -504,6 +508,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                     modifier = Modifier.testTag("undo").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
                         .clickable(enabled = vm.undoCount > 0) { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
                 )
+                if (vm.canReshuffle) ReshuffleButton(vm)
                 Text(
                     "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
@@ -588,7 +593,7 @@ private fun Note(text: String, color: Color) {
 @Composable
 private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, info: CoachInfo?) {
     KanChance(g, vm.version)
-    if (vm.paused) NoteBox("You went back: took back ${vm.undoneLabel ?: "a move"}. Make your move, or tap ↶ Undo to go further back.", Palette.Blue)
+    vm.undoneLabel?.let { NoteBox("You went back: took back $it. Choose again, or tap ↶ Undo to go back to your decision before that.", Palette.Blue) }
     FocusBox(vm, g, vm.version)
     TargetBox(vm, info)
     for (n in vm.planNotes) NoteBox(n, Palette.Blue)
@@ -1123,4 +1128,13 @@ private fun KanChance(g: Game, v: Int) {
             if (st.focus == mahjong.engine.Focus.RINSHAN) " In focus training the replacement tile has been set up for you; in a normal game this is your real chance." else ""
     }
     Text(text, color = Palette.Gold, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
+}
+
+/** Deals the hand again until you like it (only before anyone has discarded). */
+@Composable
+fun ReshuffleButton(vm: GameViewModel) {
+    if (!vm.canReshuffle) return
+    Text("🔀 Reshuffle" + if (vm.reshuffles > 0) " (${vm.reshuffles})" else "", color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.testTag("reshuffle").padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Palette.FeltLight)
+            .clickable { vm.reshuffle() }.padding(horizontal = 12.dp, vertical = 6.dp))
 }

@@ -205,10 +205,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val st = g.state
         startFramesIfNeeded(g)
         val before = st.events.size
-        saveBeforeMove(g, moveLabel(g, p, a))
+        // Undo goes back to your own decisions: your turns and the moments you could call.
+        if (p == HUMAN) saveBeforeMove(g, moveLabel(g, p, a))
         g.act(p, a)
         if (st.events.size == before && st.phase != Phase.HAND_END) {
-            if (a == Action.Pass && p != HUMAN) { snapshots.removeLastOrNull(); undoCount = snapshots.size }
             return
         }
         if (st.phase == Phase.HAND_END) saveWins(st)
@@ -568,8 +568,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         resetTurnUi()
         undoCount = snapshots.size
         undoneLabel = snap.label
-        paused = true
+        paused = false
         changed()
+        runAi()
+    }
+
+    /** True while nobody has discarded yet in this hand, so it can still be dealt again. */
+    val canReshuffle: Boolean
+        get() = game?.state?.let { st -> st.phase == Phase.DISCARD && st.players.all { it.discards.isEmpty() && it.melds.isEmpty() } } == true
+    /** How many times this hand has been dealt again. */
+    var reshuffles by mutableIntStateOf(0)
+        private set
+    private var reshuffleSerial = -1
+
+    /** Deals the current hand again (same round, dealer and scores). A practice "cheat". */
+    fun reshuffle() {
+        val g = game ?: return
+        if (!canReshuffle) return
+        loop?.cancel()
+        val serialBefore = g.state.handSerial
+        reshuffles = if (reshuffleSerial == serialBefore) reshuffles + 1 else 1
+        g.startHand()
+        reshuffleSerial = g.state.handSerial
+        frames.clear(); framesSerial = -1
+        eventMark = 0
+        resetTurnUi()
+        changed()
+        runAi()
     }
 
     /** Lets the game carry on after undoing. */
@@ -671,7 +696,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun nextHand() {
         val g = game ?: return
         if (g.state.phase != Phase.HAND_END) return
-        saveBeforeMove(g, "the start of the next hand")
         paused = false
         undoneLabel = null
         g.nextHand()

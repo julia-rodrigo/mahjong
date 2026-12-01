@@ -125,6 +125,15 @@ class ScreenshotTest {
         var wh = 0
         while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
         shot("24-start-panel")
+        // reshuffle until we like the hand: the hand changes, the round stays
+        val firstHand = vm.game!!.state.players[HUMAN].hand.toList()
+        val hn = vm.game!!.state.handName
+        rule.onNodeWithTag("reshuffle").performClick()
+        rule.onNodeWithTag("reshuffle").performClick()
+        assertTrue("reshuffled", vm.game!!.state.players[HUMAN].hand.toList() != firstHand)
+        assertEquals(hn, vm.game!!.state.handName)
+        assertEquals(2, vm.reshuffles)
+        shot("60-reshuffled")
         // the game must wait at the start panel until we tap Start
         val evStart = vm.game!!.state.events.size
         repeat(30) { Thread.sleep(20); rule.waitForIdle() }
@@ -208,7 +217,7 @@ class ScreenshotTest {
                 val now = vm.game!!.state
                 assertEquals("undo restores the hand", before, now.players[HUMAN].hand.toList())
                 assertTrue("undo returns to our decision", now.phase == Phase.DISCARD && now.turn == HUMAN)
-                assertTrue("the game waits after undo", vm.paused)
+                assertTrue("one undo goes straight back to our decision", u <= 2)
                 continue
             }
             if (st.phase == Phase.DISCARD && st.players[HUMAN].discards.size == 4 && rec is Action.Discard && taken.add("tabs")) {
@@ -363,7 +372,8 @@ class ScreenshotTest {
         val undoBin = java.io.File(rule.activity.application.filesDir, "undo.bin")
         var last = -1L
         var stable = 0
-        while (stable < 5) { Thread.sleep(100); val l = undoBin.length(); if (l == last && l > 0) stable++ else { stable = 0; last = l } }
+        var waited = 0
+        while (stable < 5 && waited++ < 60) { Thread.sleep(100); val l = undoBin.length(); if (l == last && l > 0) stable++ else { stable = 0; last = l } }
         rule.waitForIdle()
         val before = vm.undoCount
         assertTrue("moves were recorded: $before", before > 3)
@@ -375,7 +385,8 @@ class ScreenshotTest {
         rule.waitForIdle()
         assertTrue("undo history is back after a restart: ${fresh.undoCount} of $before", fresh.undoCount >= before - 2)
         rule.runOnUiThread { fresh.undo() }
-        assertTrue(fresh.paused)
+        rule.waitForIdle()
+        assertTrue("undo lands on one of our decisions", HUMAN in fresh.game!!.actors())
     }
 
     @Test fun widget() {
