@@ -99,6 +99,8 @@ fun GameScreen(vm: GameViewModel) {
                 vm.tutorCollapsed -> HintBar(vm, g, v, advice, shown, Modifier)
                 else -> TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
             }
+            // Before the first discard, the shuffle controls stay in view even with the starting panel closed.
+            if (!vm.startPanel && notice == null && vm.canReshuffle) key(v) { ShuffleBar(vm, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), withButton = true) }
             key(v) { ActionBar(vm, g, advice, shown) }
             // With the hints folded away, the spare height is shared around the table.
             Box(Modifier.fillMaxWidth().then(if (vm.tutorCollapsed) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
@@ -128,6 +130,56 @@ fun GameScreen(vm: GameViewModel) {
     if (standings) StandingsDialog(vm, g) { standings = false }
     if (vm.goalPicker) GoalPickerDialog(vm)
     if (doraHelp) DoraDialog(vm, g) { doraHelp = false }
+    if (vm.askUndoPrevious) UndoPreviousDialog(vm, st.handName)
+}
+
+/** Undo stops at the deal of the hand; going further back asks first. */
+@Composable
+private fun UndoPreviousDialog(vm: GameViewModel, handName: String) {
+    AlertDialog(
+        onDismissRequest = { vm.answerUndoPrevious(false) },
+        confirmButton = { TextButton({ vm.answerUndoPrevious(true) }, Modifier.testTag("undo-previous-yes")) { Text("Yes, go back") } },
+        dismissButton = { TextButton({ vm.answerUndoPrevious(false) }, Modifier.testTag("undo-previous-no")) { Text("Stay in $handName") } },
+        title = { Text("Go back to the previous hand?") },
+        text = { Text("You are at the deal of $handName, the very start of this hand. You can reshuffle from here.\n\nUndoing further goes back into the previous hand and takes back how it ended.") },
+    )
+}
+
+/**
+ * Reshuffle controls: the shuffle mode (neutral, or toward your goal) and the deals so far,
+ * so you can go back to the previous deal or the first one.
+ */
+@Composable
+fun ShuffleBar(vm: GameViewModel, modifier: Modifier = Modifier, withButton: Boolean) {
+    if (!vm.canReshuffle) return
+    @Composable fun chip(text: String, tag: String, enabled: Boolean = true, on: Boolean = false, click: () -> Unit) =
+        Text(text, color = if (!enabled) Palette.InkDim.copy(alpha = .45f) else if (on) Palette.OnGold else Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag(tag).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.Gold else Palette.FeltLight)
+                .clickable(enabled = enabled, onClick = click).padding(horizontal = 9.dp, vertical = 5.dp))
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Panel).padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (withButton) chip("🔀 Reshuffle", "reshuffle") { vm.reshuffle() }
+            Text("Shuffle:", color = Palette.InkDim, fontSize = 12.sp)
+            chip("Neutral", "shuffle-neutral", on = !vm.shuffleTowardGoal) { vm.setShuffleTowardGoalPref(false) }
+            chip("🎯 Toward goal", "shuffle-goal", on = vm.shuffleTowardGoal) { vm.setShuffleTowardGoalPref(true) }
+        }
+        if (vm.dealCount > 1) Row(Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Deal ${vm.dealIndex + 1} of ${vm.dealCount}", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            chip("⏮ First", "deal-first", enabled = vm.dealIndex > 0) { vm.goToDeal(0) }
+            chip("◀ Previous", "deal-prev", enabled = vm.dealIndex > 0) { vm.goToDeal(vm.dealIndex - 1) }
+            chip("Next ▶", "deal-next", enabled = vm.dealIndex < vm.dealCount - 1) { vm.goToDeal(vm.dealIndex + 1) }
+        }
+        val goal = vm.target
+        Text(
+            when {
+                !vm.shuffleTowardGoal -> "Neutral: every reshuffle is a plain random deal."
+                goal == null -> "Pick a goal (🎯 Goal) and reshuffles will favour it. With no goal, they stay random."
+                vm.focus != null -> "Focus practice already deals tiles for ${vm.focus}."
+                else -> "Reshuffles favour \"$goal\"" + (if (goal.contains("kan", true) || goal.contains("Rinshan", true) || goal.contains("triplet", true) || goal.contains("Toitoi", true)) ": more pairs and triplets." else ".")
+            },
+            color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 3.dp, start = 2.dp),
+        )
+    }
 }
 
 /** An opponent's riichi or call, shown in the hint area. The game waits for Continue (unless pausing is switched off). */
@@ -179,9 +231,10 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
             if (vm.handNow == null) Text("Looking at your tiles…", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             HandNowSection(vm, null)
         }
-        // Always visible, whatever the screen size: reshuffle, pick a goal, start.
+        // Always visible, whatever the screen size: shuffle mode and deals, reshuffle, pick a goal, start.
+        ShuffleBar(vm, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp), withButton = false)
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (vm.canReshuffle) BigButton("🔀 Reshuffle" + if (vm.reshuffles > 0) " ${vm.reshuffles}" else "", vm::reshuffle,
+            if (vm.canReshuffle) BigButton("🔀 Reshuffle", vm::reshuffle,
                 Modifier.testTag("reshuffle").weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
             BigButton("🎯 Goal", { vm.goalPicker = true }, Modifier.testTag("choose-goal").weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
             BigButton("Start ▶", { vm.startPanel = false }, Modifier.testTag("start-hand").weight(1f))
@@ -503,7 +556,6 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                     modifier = Modifier.testTag("undo").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
                         .clickable(enabled = vm.undoCount > 0) { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
                 )
-                if (vm.canReshuffle) ReshuffleButton(vm)
                 Text(
                     "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
@@ -1125,11 +1177,3 @@ private fun KanChance(g: Game, v: Int) {
     Text(text, color = Palette.Gold, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
 }
 
-/** Deals the hand again until you like it (only before anyone has discarded). */
-@Composable
-fun ReshuffleButton(vm: GameViewModel) {
-    if (!vm.canReshuffle) return
-    Text("🔀 Reshuffle" + if (vm.reshuffles > 0) " (${vm.reshuffles})" else "", color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.testTag("reshuffle").padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Palette.FeltLight)
-            .clickable { vm.reshuffle() }.padding(horizontal = 12.dp, vertical = 6.dp))
-}

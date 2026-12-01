@@ -321,4 +321,16 @@ class SmallTableTest {
             assertTrue(wins > 20, "$n players: $wins wins")
         }
     }
+
+    @Test fun shuffleTowardGoalFavoursIt() {
+        fun sameKind(st: GameState) = st.players[0].counts().sumOf { if (it >= 3) 3 else if (it == 2) 1 else 0 }
+        var neutral = 0; var toward = 0
+        repeat(20) { i ->
+            val a = Game.create(GameConfig(), Random(i)); a.startHand(); neutral += sameKind(a.state)
+            val b = Game.create(GameConfig(), Random(i)); b.dealToward(40) { Goals.dealScore(Focus.KAN, it, 0) }; toward += sameKind(b.state)
+            assertEquals(13, b.state.players[1].hand.size.coerceAtMost(13))
+            assertEquals(136, b.state.wall.size + b.state.rinshan.size + 10 + b.state.players.sumOf { it.hand.size })
+        }
+        assertTrue(toward > neutral * 2, "toward=$toward neutral=$neutral")
+    }
 }

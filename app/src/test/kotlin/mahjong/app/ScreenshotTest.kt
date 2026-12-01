@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import mahjong.engine.Action
 import mahjong.engine.Phase
+import mahjong.engine.Tiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -133,7 +134,23 @@ class ScreenshotTest {
         assertTrue("reshuffled", vm.game!!.state.players[HUMAN].hand.toList() != firstHand)
         assertEquals(hn, vm.game!!.state.handName)
         assertEquals(2, vm.reshuffles)
+        assertEquals(3, vm.dealCount)
         shot("60-reshuffled")
+        // back to the first deal, then forward again
+        rule.onNodeWithTag("deal-first").performClick()
+        assertEquals("first deal is back", firstHand, vm.game!!.state.players[HUMAN].hand.toList())
+        rule.onNodeWithTag("deal-next").performClick()
+        assertEquals(1, vm.dealIndex)
+        // shuffle toward a goal: kan wants pairs and triplets
+        rule.runOnUiThread { vm.chooseTarget(mahjong.engine.Focus.KAN) }
+        rule.onNodeWithTag("shuffle-goal").performClick()
+        rule.onNodeWithTag("reshuffle").performClick()
+        val c = vm.game!!.state.players[HUMAN].counts()
+        println("TOWARD KAN pairs+=${c.count { it >= 2 }} triplets+=${c.count { it >= 3 }}")
+        assertTrue("a kan-friendly deal has pairs or triplets", c.count { it >= 2 } >= 2)
+        shot("62-shuffle-toward-goal")
+        rule.onNodeWithTag("shuffle-neutral").performClick()
+        rule.runOnUiThread { vm.chooseTarget(null) }
         // the game must wait at the start panel until we tap Start
         val evStart = vm.game!!.state.events.size
         repeat(30) { Thread.sleep(20); rule.waitForIdle() }
@@ -267,7 +284,19 @@ class ScreenshotTest {
         // undo works as many times as we like, back through earlier hands
         val serialAtEnd = g.state.handSerial
         var undos = 0
-        while (vm.undoCount > 0 && undos < 3000) { rule.runOnUiThread { vm.undo() }; undos++ }
+        var asks = 0
+        while (vm.undoCount > 0 && undos < 3000) {
+            rule.runOnUiThread { vm.undo() }; undos++
+            if (vm.askUndoPrevious) {
+                // undo stops at the deal of the hand and asks before going into the previous one
+                val st0 = vm.game!!.state
+                assertTrue("stopped at the deal", st0.players.all { it.discards.isEmpty() })
+                assertTrue("can reshuffle at the deal", vm.canReshuffle)
+                if (asks++ == 0) { rule.waitForIdle(); shot("61-undo-previous-hand") }
+                rule.runOnUiThread { vm.answerUndoPrevious(true) }
+            }
+        }
+        assertTrue("asked before leaving a hand", asks > 0)
         rule.waitForIdle()
         println("UNDO steps=$undos serial $serialAtEnd -> ${vm.game!!.state.handSerial}")
         assertTrue("undo goes back into earlier hands", vm.game!!.state.handSerial < serialAtEnd)
@@ -393,6 +422,32 @@ class ScreenshotTest {
         rule.runOnUiThread { fresh.undo() }
         rule.waitForIdle()
         assertTrue("undo lands on one of our decisions", HUMAN in fresh.game!!.actors())
+    }
+
+    @Test fun newBonusTileNotice() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame(); vm.startPanel = false }
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        // give ourselves four of a kind and declare a concealed kan
+        rule.runOnUiThread {
+            val pl = vm.game!!.state.players[HUMAN]
+            val tiles = Tiles.parse("1111m234p567s789s5z")
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = tiles.last()
+            vm.humanAct(Action.ClosedKan(0))
+        }
+        rule.waitForIdle()
+        val n = vm.notice
+        println("DORA NOTICE ${n?.title}")
+        assertTrue("a notice for the new bonus tile", n != null && n.title.contains("bonus tile"))
+        assertEquals(2, vm.game!!.state.doraRevealed)
+        shot("63-new-bonus-tile")
     }
 
     @Test fun widget() {

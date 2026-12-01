@@ -50,6 +50,8 @@ enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, Q
 class SaveData(val state: GameState, val difficulty: String)
 
 const val HUMAN = 0
+/** Label of the undo step that returns to the start of a hand. */
+const val DEAL_LABEL = "the deal of"
 val PLAYER_NAMES = listOf("You", "Aki (right)", "Ren (across)", "Sora (left)")
 val SHORT_NAMES = listOf("You", "Aki", "Ren", "Sora")
 
@@ -135,6 +137,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game ?: return
         g.state.focus = name
         g.startHand()
+        snapshots.clear(); clearUndoFile(); undoCount = 0
+        clearDeals()
+        markHandStart(g)
         eventMark = 0
         frames.clear()
         aimForFocus()
@@ -212,7 +217,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (st.phase == Phase.HAND_END) saveWins(st)
-        if (p != HUMAN && st.phase != Phase.HAND_END) noticeFor(g, st.events.subList(before, st.events.size).toList())
+        if (st.phase != Phase.HAND_END) noticeFor(g, st.events.subList(before, st.events.size).toList())
         val text = Tutor.narrate(st.events.subList(before, st.events.size).toList(), -1, PLAYER_NAMES, st).toMutableList()
         st.result?.let { r ->
             if (r.isDraw) text.add("The wall ran out: a draw. Ready: ${(0 until 4).filter { r.tenpai[it] }.joinToString(", ") { PLAYER_NAMES[it] }.ifEmpty { "nobody" }}.")
@@ -276,6 +281,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun noticeFor(g: Game, events: List<GameEvent>) {
         if (tutorLevel == TutorLevel.OFF) return
         val st = g.state
+        val firstId = noticeId
         for (e in events) {
             when {
                 e is GameEvent.Discarded && e.riichi && e.p != HUMAN -> {
@@ -304,6 +310,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         else "The set is laid face up at their edge of the table and their hand is now open. ") + (r.clues.firstOrNull() ?: "")
                     notice = Banner(noticeId++, e.p, "${PLAYER_NAMES[e.p]} called $what", body,
                         if (r.careful.isNotEmpty()) "Tiles to be careful with:" else "", r.careful, Palette.Blue)
+                    scheduleNoticeEnd(noticeId - 1)
+                }
+                e is GameEvent.DoraRevealed -> {
+                    val n = st.doraRevealed
+                    val dora = Tiles.doraFor(e.indicator)
+                    val left = 5 - n
+                    val text = "The dead wall flipped indicator #$n: ${Tiles.name(e.indicator)}, so ${Tiles.name(dora)} is now a bonus tile too. " +
+                        "Every ${Tiles.name(dora)} in a winning hand adds +1 han (and the one after the indicator always counts, even in called sets). " +
+                        (if (left > 0) "$left more indicator${if (left == 1) "" else "s"} stay face down: each further kan flips the next one." else "All 5 indicators are now open.") +
+                        (if (showAll && left > 0) " (Study mode) The next one to open is ${Tiles.name(st.doraIndicators[n])} → ${Tiles.name(Tiles.doraFor(st.doraIndicators[n]))}." else "")
+                    val all = st.revealedDora.map { Tiles.doraFor(it) }
+                    val prev = notice
+                    notice = if (prev != null && prev.id >= firstId)
+                        Banner(noticeId++, prev.seat, prev.title + " · new bonus tile!", prev.body + "\n\nNEW BONUS TILE: " + text, "Bonus tiles now:", all, Palette.Gold)
+                    else Banner(noticeId++, HUMAN, "New bonus tile opened! (#$n of 5)", text, "Bonus tiles now:", all, Palette.Gold)
                     scheduleNoticeEnd(noticeId - 1)
                 }
             }
@@ -365,6 +386,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         paused = false
         undoneLabel = null
         game = Game.create(GameConfig(eastOnly = eastOnly, players = players))
+        clearDeals()
+        game?.let { markHandStart(it) }
         showDealTip()
         resetTurnUi()
         eventMark = 0
@@ -474,6 +497,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveBeforeMove(g: Game, label: String) {
         val text = runCatching { json.encodeToString(GameState.serializer(), g.state) }.getOrNull() ?: return
         val snap = Snapshot(pack(text), frames.size, g.state.handSerial, label)
+        // The deal and your first decision can be the same position (when you are the dealer): keep one.
+        snapshots.lastOrNull()?.let { if (it.serial == snap.serial && it.data.contentEquals(snap.data)) return }
         snapshots.add(snap)
         while (snapshots.size > 4000) snapshots.removeAt(0)
         undoCount = snapshots.size
@@ -554,9 +579,27 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Takes back the last move, whoever made it. Repeat to go further back, into earlier hands too. */
-    fun undo() {
+    fun undo() = undo(intoPreviousHand = false)
+
+    /** Set when the next undo would leave this hand; the screen then asks before going on. */
+    var askUndoPrevious by mutableStateOf(false)
+
+    /** Answer to "go back to the previous hand?". */
+    fun answerUndoPrevious(yes: Boolean) {
+        askUndoPrevious = false
+        if (yes) undo(intoPreviousHand = true)
+    }
+
+    /** True when undo has reached the deal of this hand: going further means the previous hand. */
+    val undoAtHandStart: Boolean get() = snapshots.lastOrNull()?.serial.let { it != null && it != game?.state?.handSerial }
+
+    private fun undo(intoPreviousHand: Boolean) {
+        val top = snapshots.lastOrNull() ?: return
+        val leavingHand = top.serial != game?.state?.handSerial
+        if (leavingHand && !intoPreviousHand) { askUndoPrevious = true; return }
         val snap = snapshots.removeLastOrNull() ?: return
         popUndoFile()
+        if (leavingHand) clearDeals()
         loop?.cancel()
         notice = null
         startPanel = false
@@ -571,9 +614,32 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         undoCount = snapshots.size
         undoneLabel = snap.label
         paused = false
+        // Back at the deal: show the starting-hand panel again, so you can reshuffle or start.
+        if (snap.label.startsWith(DEAL_LABEL)) { startPanel = true; startPanelId++ }
         changed()
         runAi()
     }
+
+    // ----- the deal of each hand -----
+
+    /** Adds "the deal" to the undo history, so undo can always come back to the start of the hand. */
+    private fun markHandStart(g: Game) = saveBeforeMove(g, "$DEAL_LABEL ${g.state.handName}")
+
+    /** Every deal of this hand (the first one and each reshuffle), so you can go back to an earlier one. */
+    private val deals = ArrayList<ByteArray>()
+    /** Which of [deals] is on the table now. */
+    var dealIndex by mutableIntStateOf(0)
+        private set
+    /** How many deals this hand has had so far. */
+    var dealCount by mutableIntStateOf(1)
+        private set
+
+    private fun clearDeals() { deals.clear(); dealIndex = 0; dealCount = 1; reshuffles = 0 }
+
+    /** Shuffle toward the goal you picked (true), or a plain random shuffle (false, the default). */
+    var shuffleTowardGoal by mutableStateOf(prefs.getBoolean("shuffleTowardGoal", false))
+        private set
+    fun setShuffleTowardGoalPref(v: Boolean) { shuffleTowardGoal = v; prefs.edit().putBoolean("shuffleTowardGoal", v).apply() }
 
     /** True while nobody has discarded yet in this hand, so it can still be dealt again. */
     val canReshuffle: Boolean
@@ -581,19 +647,54 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** How many times this hand has been dealt again. */
     var reshuffles by mutableIntStateOf(0)
         private set
-    private var reshuffleSerial = -1
 
-    /** Deals the current hand again (same round, dealer and scores). A practice "cheat". */
+    /**
+     * Deals the current hand again (same round, dealer and scores). A practice "cheat".
+     * With [shuffleTowardGoal] on and a goal picked, it deals several times and keeps the hand that suits the goal best.
+     */
     fun reshuffle() {
         val g = game ?: return
         if (!canReshuffle) return
         loop?.cancel()
-        val serialBefore = g.state.handSerial
-        reshuffles = if (reshuffleSerial == serialBefore) reshuffles + 1 else 1
-        g.startHand()
-        reshuffleSerial = g.state.handSerial
+        if (deals.isEmpty()) deals.add(packState(g.state))
+        dropDealSnapshot(g)
+        val goal = target
+        if (shuffleTowardGoal && goal != null && focus == null) g.dealToward(40) { mahjong.engine.Goals.dealScore(goal, it, HUMAN) }
+        else g.startHand()
+        deals.add(packState(g.state))
+        dealIndex = deals.size - 1
+        afterDeal(g)
+    }
+
+    /** Puts an earlier deal of this hand back on the table: [i] = 0 is the first deal. */
+    fun goToDeal(i: Int) {
+        val g0 = game ?: return
+        if (!canReshuffle || i !in deals.indices || i == dealIndex) return
+        loop?.cancel()
+        dropDealSnapshot(g0)
+        val st = json.decodeFromString(GameState.serializer(), unpack(deals[i]))
+        val g = Game(st)
+        game = g
+        dealIndex = i
+        afterDeal(g)
+    }
+
+    private fun packState(st: GameState) = pack(json.encodeToString(GameState.serializer(), st))
+
+    /** The deal being replaced is no longer a place undo should return to. */
+    private fun dropDealSnapshot(g: Game) {
+        while (snapshots.lastOrNull()?.serial == g.state.handSerial) { snapshots.removeAt(snapshots.size - 1); popUndoFile() }
+        undoCount = snapshots.size
+    }
+
+    private fun afterDeal(g: Game) {
+        dealCount = deals.size
+        reshuffles = deals.size - 1
+        markHandStart(g)
         frames.clear(); framesSerial = -1
         eventMark = 0
+        undoneLabel = null
+        paused = false
         resetTurnUi()
         changed()
         runAi()
@@ -706,6 +807,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         paused = false
         undoneLabel = null
         g.nextHand()
+        clearDeals()
+        if (g.state.phase != Phase.GAME_END) markHandStart(g)
         peekTable = false
         aimForFocus()
         notice = null

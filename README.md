@@ -78,8 +78,12 @@ Later versions install over the old one and keep your saved game.
 - Notices pause the game for a few seconds (tap to continue sooner); "until I tap" and "don't
   pause" are options.
 - Unlimited undo back through your own decisions (your turns and your chance to chi/pon/ron),
-  across hands and after the app was closed.
-- Reshuffle: deal the current hand again as often as you like before anyone has discarded.
+  down to the deal of the current hand; going into the previous hand asks first. Kept after
+  the app was closed.
+- Reshuffle: deal the current hand again as often as you like before anyone has discarded
+  (also after undoing back to the deal). Go back to the previous or the first deal. Shuffle
+  "Neutral" (random) or "Toward goal" (e.g. more pairs and triplets for Kan / Rinshan Kaihou).
+- A notice each time a kan opens a new bonus (dora) tile.
 - At the start of each hand, see the winning hands your own tiles can make and pick one as a
   target; the tutor then steers toward it and says when another hand looks better.
 - A ▦ Group button by your hand (also in the menu and the start-of-hand panel) that shows your

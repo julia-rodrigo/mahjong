@@ -298,14 +298,34 @@ class Game(val state: GameState, private val rng: Random = Random.Default) {
 
     // ------------------------------------------------------------------ flow
 
-    fun startHand() {
+    /**
+     * Deals the hand again [tries] times and keeps the deal that [score] likes best
+     * (higher is better). Used by the "shuffle toward my goal" option.
+     */
+    fun dealToward(tries: Int, score: (GameState) -> Int) {
+        val serial = st.handSerial
+        var best: List<Int>? = null
+        var bestScore = Int.MIN_VALUE
+        repeat(tries.coerceAtLeast(1)) {
+            val order = (0 until 136).map { it / 4 }.shuffled(rng)
+            st.handSerial = serial
+            startHand(order)
+            val v = score(st)
+            if (v > bestScore) { bestScore = v; best = order }
+        }
+        st.handSerial = serial
+        startHand(best)
+    }
+
+    /** Deals a new hand. [order] fixes the tile order (dead wall first, then the wall); random when null. */
+    fun startHand(order: List<Int>? = null) {
         st.handSerial++
         for (pl in st.players) {
             pl.hand.clear(); pl.drawn = -1; pl.melds.clear(); pl.discards.clear()
             pl.riichi = false; pl.doubleRiichi = false; pl.ippatsu = false; pl.riichiPending = false
             pl.tempFuriten = false; pl.riichiFuriten = false; pl.safeTiles.clear()
         }
-        val tiles = runCatching { Focus.preset(st, rng) }.getOrNull() ?: (0 until 136).map { it / 4 }.shuffled(rng)
+        val tiles = order ?: runCatching { Focus.preset(st, rng) }.getOrNull() ?: (0 until 136).map { it / 4 }.shuffled(rng)
         st.rinshan.clear(); st.rinshan.addAll(tiles.subList(0, 4))
         st.doraIndicators.clear(); st.doraIndicators.addAll(tiles.subList(4, 9))
         st.uraIndicators.clear(); st.uraIndicators.addAll(tiles.subList(9, 14))

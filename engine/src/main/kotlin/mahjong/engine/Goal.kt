@@ -29,6 +29,38 @@ object Goals {
         else -> Yaku.entries.firstOrNull { it.english == goal }?.desc ?: ""
     }
 
+    /** Goals that are built from pairs, triplets and quads rather than runs. */
+    private val SAME_KIND = setOf(
+        Focus.KAN, Focus.RINSHAN, Yaku.TOITOI.english, Yaku.SANANKOU.english, Yaku.SUUANKOU.english,
+        Yaku.SANKANTSU.english, Yaku.SUUKANTSU.english, Yaku.RINSHAN.english,
+    )
+
+    /**
+     * How well a freshly dealt hand suits [goal] (higher is better). Used to shuffle in favour of a goal:
+     * for kan and rinshan kaihou it rewards triplets and pairs, for colour hands tiles of one suit, and so on.
+     */
+    fun dealScore(goal: String, st: GameState, p: Int): Int {
+        val c = st.players[p].counts()
+        val tiles13 = c.copyOf().also { a -> val d = st.players[p].drawn; if (d >= 0) a[d]-- }
+        val far = runCatching { Shanten.shanten(tiles13, 0) }.getOrDefault(6)
+        var v = -far * 3
+        when {
+            goal in SAME_KIND -> for (k in 0 until Tiles.KINDS) v += when {
+                c[k] >= 4 -> 14
+                c[k] == 3 -> 8
+                c[k] == 2 -> 3
+                else -> 0
+            }
+            goal == Yaku.CHIITOITSU.english -> v += 4 * (0 until Tiles.KINDS).count { c[it] >= 2 } - Shanten.chiitoi(tiles13)
+            else -> {
+                var fit = 0
+                for (k in 0 until Tiles.KINDS) if (c[k] > 0 && fits(goal, k, c, st, p) == true) fit += c[k]
+                v += fit * 2
+            }
+        }
+        return v
+    }
+
     /** Does tile [k] help toward [goal], given the hand [c]? Null when the goal has no simple tile rule. */
     private fun fits(goal: String, k: Int, c: IntArray, st: GameState, p: Int): Boolean? {
         val suitCounts = IntArray(3).also { a -> for (t in 0 until 27) a[t / 9] += c[t] }
