@@ -497,10 +497,12 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
     ) {
         run {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (vm.undoCount > 0) Text(
-                    "↶ Undo", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
-                        .clickable { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
+                // Always shown; greyed out when there is nothing to undo yet.
+                Text(
+                    "↶ Undo", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    color = if (vm.undoCount > 0) Palette.Ink else Palette.InkDim.copy(alpha = .5f),
+                    modifier = Modifier.testTag("undo").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
+                        .clickable(enabled = vm.undoCount > 0) { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
                 )
                 Text(
                     "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
@@ -861,8 +863,8 @@ private fun HintBar(vm: GameViewModel, g: Game, v: Int, advice: Advice?, shown: 
         ) {
             Text(text, color = if (shown != null) Palette.Good else Palette.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (vm.undoCount > 0) Text("↶ Undo", color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight).clickable { vm.undo() }.padding(horizontal = 8.dp, vertical = 3.dp))
+            Text("↶ Undo", color = if (vm.undoCount > 0) Palette.Ink else Palette.InkDim.copy(alpha = .5f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight).clickable(enabled = vm.undoCount > 0) { vm.undo() }.padding(horizontal = 8.dp, vertical = 3.dp))
             Text("▼ Hints", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
         }
         val plan = vm.coach?.plans?.firstOrNull() ?: vm.handNow?.plans?.firstOrNull()

@@ -360,6 +360,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun newGame() {
         loop?.cancel()
         snapshots.clear()
+        clearUndoFile()
         undoCount = 0
         paused = false
         undoneLabel = null
@@ -379,6 +380,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             difficulty = runCatching { Difficulty.valueOf(data.difficulty) }.getOrDefault(difficulty)
             game = Game(data.state)
             eventMark = maxOf(0, data.state.events.size - 4)
+            loadUndoFile()
         }
         resetTurnUi()
         screen = Screen.GAME
@@ -471,7 +473,65 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves the position just before a move, so every move by anyone can be undone. */
     private fun saveBeforeMove(g: Game, label: String) {
         val text = runCatching { json.encodeToString(GameState.serializer(), g.state) }.getOrNull() ?: return
-        snapshots.add(Snapshot(pack(text), frames.size, g.state.handSerial, label))
+        val snap = Snapshot(pack(text), frames.size, g.state.handSerial, label)
+        snapshots.add(snap)
+        while (snapshots.size > 4000) snapshots.removeAt(0)
+        undoCount = snapshots.size
+        appendUndoFile(snap)
+    }
+
+    // ----- the undo history is also kept on the phone, so it survives the app being closed -----
+
+    private val undoFile = File(app.filesDir, "undo.bin")
+    /** File length after each record, so popping a record can shrink the file. */
+    private val undoOffsets = ArrayList<Long>()
+
+    private fun appendUndoFile(s: Snapshot) {
+        val label = s.label.toByteArray()
+        viewModelScope.launch(io) {
+            runCatching {
+                java.io.DataOutputStream(java.io.FileOutputStream(undoFile, true).buffered()).use { out ->
+                    out.writeInt(s.serial); out.writeInt(s.frames)
+                    out.writeInt(label.size); out.write(label)
+                    out.writeInt(s.data.size); out.write(s.data)
+                }
+                undoOffsets.add(undoFile.length())
+            }
+        }
+    }
+
+    private fun popUndoFile() {
+        viewModelScope.launch(io) {
+            runCatching {
+                if (undoOffsets.isNotEmpty()) undoOffsets.removeAt(undoOffsets.size - 1)
+                java.io.RandomAccessFile(undoFile, "rw").use { it.setLength(undoOffsets.lastOrNull() ?: 0L) }
+            }
+        }
+    }
+
+    private fun clearUndoFile() {
+        viewModelScope.launch(io) { runCatching { undoOffsets.clear(); undoFile.delete() } }
+    }
+
+    /** Reads the undo history back after the app was closed. */
+    private fun loadUndoFile() {
+        snapshots.clear()
+        undoOffsets.clear()
+        runCatching {
+            if (!undoFile.exists()) return@runCatching
+            java.io.DataInputStream(undoFile.inputStream().buffered()).use { inp ->
+                var pos = 0L
+                while (true) {
+                    val serial = try { inp.readInt() } catch (e: java.io.EOFException) { break }
+                    val fr = inp.readInt()
+                    val label = ByteArray(inp.readInt()).also { inp.readFully(it) }
+                    val data = ByteArray(inp.readInt()).also { inp.readFully(it) }
+                    pos += 16 + label.size + data.size
+                    snapshots.add(Snapshot(data, fr, serial, label.decodeToString()))
+                    undoOffsets.add(pos)
+                }
+            }
+        }
         while (snapshots.size > 4000) snapshots.removeAt(0)
         undoCount = snapshots.size
     }
@@ -494,6 +554,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Takes back the last move, whoever made it. Repeat to go further back, into earlier hands too. */
     fun undo() {
         val snap = snapshots.removeLastOrNull() ?: return
+        popUndoFile()
         loop?.cancel()
         notice = null
         startPanel = false

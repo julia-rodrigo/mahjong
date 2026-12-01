@@ -340,6 +340,44 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.setLabelsPref(true) }
     }
 
+    @Test fun undoSurvivesRestart() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame() }
+        // make a few moves of our own
+        var moves = 0
+        var guard = 0
+        while (moves < 3 && guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val g = vm.game!!
+            if (g.state.phase == Phase.HAND_END) { rule.runOnUiThread { vm.nextHand() }; continue }
+            if (HUMAN in g.actors()) {
+                val acts = g.legalActions(HUMAN)
+                val a = acts.firstOrNull { it == Action.Pass } ?: acts.filterIsInstance<Action.Discard>().firstOrNull() ?: acts.first()
+                rule.runOnUiThread { vm.humanAct(a) }
+                moves++
+            }
+        }
+        rule.runOnUiThread { vm.saveNow() }
+        // wait for the background writes to finish
+        val undoBin = java.io.File(rule.activity.application.filesDir, "undo.bin")
+        var last = -1L
+        var stable = 0
+        while (stable < 5) { Thread.sleep(100); val l = undoBin.length(); if (l == last && l > 0) stable++ else { stable = 0; last = l } }
+        rule.waitForIdle()
+        val before = vm.undoCount
+        assertTrue("moves were recorded: $before", before > 3)
+        val dir = rule.activity.application.filesDir
+        println("RESTART undo.bin=${java.io.File(dir, "undo.bin").length()} save=${java.io.File(dir, "save.json").length()}")
+        // a brand new view model, as after Android closed the app
+        lateinit var fresh: GameViewModel
+        rule.runOnUiThread { fresh = GameViewModel(rule.activity.application); fresh.splashTip = null; fresh.resume() }
+        rule.waitForIdle()
+        assertTrue("undo history is back after a restart: ${fresh.undoCount} of $before", fresh.undoCount >= before - 2)
+        rule.runOnUiThread { fresh.undo() }
+        assertTrue(fresh.paused)
+    }
+
     @Test fun widget() {
         val ctx = rule.activity
         val parent = android.widget.FrameLayout(ctx)
