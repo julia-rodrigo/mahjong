@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -85,15 +86,16 @@ fun GameScreen(vm: GameViewModel) {
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
         val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f)
-        val panelMin = if (vm.tutorCollapsed) 60f else 190f
+        // The starting-hand panel needs room for its title, shuffle options and pinned buttons.
+        val panelMin = if (vm.startPanel) 300f else if (vm.tutorCollapsed) 60f else 190f
         val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
         anim.geo = geo
         Column(Modifier.fillMaxSize()) {
             key(v) { Header(st, vm.labels, { standings = true }, { menu = true }, { doraHelp = true }) }
             // Notices and yaku cards take the place of the hints, so they never cover the table.
             val notice = vm.notice
-            val slot = if (!vm.tutorCollapsed) Modifier.weight(1f)
-                else if (vm.startPanel && notice == null) Modifier.heightIn(max = 330.dp) else Modifier.heightIn(max = 170.dp)
+            val slot = if (!vm.tutorCollapsed || (vm.startPanel && notice == null)) Modifier.weight(1f).heightIn(min = if (vm.startPanel) 240.dp else 0.dp)
+                else Modifier.heightIn(max = 170.dp)
             when {
                 notice != null -> key(notice.id) { NoticePanel(vm, notice, slot) }
                 vm.startPanel -> StartPanel(vm, st.handName, slot)
@@ -388,18 +390,22 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
     Column(Modifier.fillMaxWidth().background(Palette.FeltDark).padding(top = 4.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val wind = st.seatWind(HUMAN) - Tiles.EAST
+            // One line that shortens itself, so the Sorted/Group button keeps its shape.
+            val ready = vm.handNow?.takeIf { vm.tutorLevel != TutorLevel.OFF }?.let { hn -> readyShort(hn.shanten, hn.tiles == 14 && hn.readyDiscards.isNotEmpty()) }
             Text(
-                "Your hand · ${Tiles.WIND_NAMES[wind]}${if (wind == 0) " (dealer)" else ""}",
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append("Your hand · ${Tiles.WIND_NAMES[wind]}${if (wind == 0) " (dealer)" else ""}")
+                    if (pl.riichi) withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Bad)) { append("  RIICHI") }
+                    ready?.let { (t, c) -> withStyle(androidx.compose.ui.text.SpanStyle(color = c)) { append(" · $t") } }
+                },
                 color = if (acts.isNotEmpty()) Palette.Gold else Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).testTag("hand-ready"),
             )
-            if (pl.riichi) Text("  RIICHI", color = Palette.Bad, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            vm.handNow?.let { hn -> if (vm.tutorLevel != TutorLevel.OFF) { val (t, c) = readyShort(hn.shanten, hn.tiles == 14 && hn.readyDiscards.isNotEmpty())
-                Text("  · $t", color = c, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("hand-ready")) } }
-            Spacer(Modifier.weight(1f))
-            if (danger != null) Text("bar = danger vs riichi  ", color = Palette.InkDim, fontSize = 11.sp)
-            if (unseen != null) Text("×n = copies left  ", color = Palette.InkDim, fontSize = 11.sp)
+            if (danger != null) Text("bar = danger  ", color = Palette.InkDim, fontSize = 11.sp, maxLines = 1, softWrap = false)
+            else if (unseen != null && ready == null) Text("×n = copies left  ", color = Palette.InkDim, fontSize = 11.sp, maxLines = 1, softWrap = false)
             Text(
-                if (vm.groupHand) "≡ Sorted" else "▦ Group", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                if (vm.groupHand) "≡ Sorted" else "▦ Group", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                 modifier = Modifier.testTag("group-toggle").clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight)
                     .clickable { vm.setGroupHandPref(!vm.groupHand) }.padding(horizontal = 10.dp, vertical = 4.dp),
             )

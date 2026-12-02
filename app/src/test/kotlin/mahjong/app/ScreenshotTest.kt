@@ -461,7 +461,21 @@ class ScreenshotTest {
         rule.onNodeWithTag("reshuffle").performClick()
         rule.onNodeWithTag("reshuffle").performClick()
         shot("65-start-tight-reshuffled")
-        rule.runOnUiThread { vm.setTutorCollapsedPref(false); vm.setGroupHandPref(false) }
+        // Rinshan Kaihou as the goal, shuffling toward it
+        rule.runOnUiThread { vm.chooseTarget(mahjong.engine.Focus.RINSHAN); vm.setShuffleTowardGoalPref(true) }
+        repeat(4) { rule.onNodeWithTag("reshuffle").performClick() }
+        shot("66-rinshan-tight")
+        rule.runOnUiThread { vm.setTutorCollapsedPref(false) }
+        repeat(2) { rule.onNodeWithTag("reshuffle").performClick() }
+        shot("67-rinshan-full")
+        // focus practice for rinshan kaihou
+        rule.runOnUiThread { vm.startFocus(mahjong.engine.Focus.RINSHAN); vm.startPanel = true }
+        rule.waitForIdle()
+        repeat(2) { rule.onNodeWithTag("reshuffle").performClick() }
+        shot("68-rinshan-focus")
+        rule.runOnUiThread { vm.setTutorCollapsedPref(true) }
+        shot("69-rinshan-focus-tight")
+        rule.runOnUiThread { vm.stopFocus(); vm.chooseTarget(null); vm.setShuffleTowardGoalPref(false); vm.setTutorCollapsedPref(false); vm.setGroupHandPref(false) }
     }
 
     @Test fun widget() {
