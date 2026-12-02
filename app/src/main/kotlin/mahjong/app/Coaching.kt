@@ -111,7 +111,7 @@ class HandNow(
  * What the player's hand is worth in points right now.
  * [points] is what you would receive (the most likely way of winning), [detail] says where it comes from.
  */
-class HandWorth(val title: String, val points: Int?, val detail: String, val sure: Boolean) {
+class HandWorth(val title: String, val points: Int?, val detail: String, val sure: Boolean, val recipe: PointsRecipe? = null) {
     companion object {
         private fun ceil100(x: Int) = (x + 99) / 100 * 100
 
@@ -130,7 +130,10 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
             if (handSize == 14 && sh < 0 && pl.drawn >= 0) {
                 val c13 = counts.copyOf().also { it[pl.drawn]-- }
                 val v = Reader.waitValues(g, HUMAN, c13, pl.melds).firstOrNull { it.tile == pl.drawn }
-                if (v?.tsumo != null && !v.withRiichi) return HandWorth("Win now (Tsumo)", v.tsumo, v.desc, true)
+                if (v?.tsumo != null && !v.withRiichi) {
+                    val sc = runCatching { mahjong.engine.Scorer.evaluate(counts, pl.melds, g.context(HUMAN, pl.drawn, true)) }.getOrNull()
+                    return HandWorth("Win now (Tsumo)", v.tsumo, v.desc, true, sc?.let { PointsRecipe.exact(it, dealer, true, false) })
+                }
                 if (v != null) return HandWorth("Complete, but no yaku", null, "This shape has no yaku, so it cannot win (riichi would have given it one).", true)
             }
             // Ready with 13 tiles: the value of each winning tile.
@@ -146,6 +149,7 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
                     best.ron ?: best.tsumo,
                     (if (rons.isNotEmpty()) "Ron ${range(rons)}" else "") + (if (tsus.isNotEmpty()) (if (rons.isNotEmpty()) " · " else "") + "Tsumo ${range(tsus)}" else "") + " · " + best.desc,
                     true,
+                    PointsRecipe.forWait(g, counts, pl.melds, best.tile, dealer),
                 )
             }
             // On your turn, one discard from ready: what the best ready discard is worth.
@@ -160,7 +164,8 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
                 }
                 val bv = bestVal ?: return HandWorth("One discard from ready", null, "No discard gives a hand with a yaku yet: riichi would give it one.", false)
                 return HandWorth("Discard ${mahjong.engine.Tiles.name(bestTile)} → ready, worth up to", bv.ron ?: bv.tsumo,
-                    (if (bv.withRiichi) "with riichi · " else "") + bv.desc, true)
+                    (if (bv.withRiichi) "with riichi · " else "") + bv.desc, true,
+                    PointsRecipe.forWait(g, counts.copyOf().also { it[bestTile]-- }, pl.melds, bv.tile, dealer))
             }
             // Not ready: the closest winning hand, estimated.
             val plan = plans.firstOrNull() ?: run {
@@ -176,13 +181,14 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
                 estimate(plan.han, dealer),
                 "${plan.label}${if (plan.needsRiichi) " (with riichi)" else ""} · ${plan.han} han · $away more tile${if (away == 1) "" else "s"} to win",
                 false,
+                PointsRecipe.estimate(plan, dealer, pl.melds.all { it.type == mahjong.engine.MeldType.CLOSED_KAN }),
             )
         }
     }
 }
 
 /** What the hand is worth after discarding [tile]: exact when it leaves you ready, estimated otherwise. */
-class DiscardWorth(val tile: Int, val points: Int?, val exact: Boolean, val label: String, val away: Int) {
+class DiscardWorth(val tile: Int, val points: Int?, val exact: Boolean, val label: String, val away: Int, val recipe: PointsRecipe? = null) {
     /** "≈ 8,000 pts", "3,900 pts" or "no yaku". */
     val text: String get() = points?.let { (if (exact) "" else "≈ ") + fmt(it) + " pts" } ?: "no yaku"
 
@@ -202,13 +208,109 @@ class DiscardWorth(val tile: Int, val points: Int?, val exact: Boolean, val labe
                 out[k] = if (sh == 0) {
                     val vals = Reader.waitValues(g, HUMAN, c, pl.melds)
                     val best = vals.filter { (it.ron ?: it.tsumo) != null }.maxByOrNull { it.ron ?: it.tsumo ?: 0 }
-                    DiscardWorth(k, best?.let { it.ron ?: it.tsumo }, true, best?.desc ?: "no yaku", 0)
+                    DiscardWorth(k, best?.let { it.ron ?: it.tsumo }, true, best?.desc ?: "no yaku", 0, best?.let { PointsRecipe.forWait(g, c, pl.melds, it.tile, dealer) })
                 } else {
                     val plan = Planner.plans(g, HUMAN, c, pl.melds, 1).firstOrNull()
-                    DiscardWorth(k, plan?.let { HandWorth.estimate(it.han, dealer) }, false, plan?.label ?: "", sh)
+                    DiscardWorth(k, plan?.let { HandWorth.estimate(it.han, dealer) }, false, plan?.label ?: "", sh,
+                        plan?.let { PointsRecipe.estimate(it, dealer, pl.melds.all { m -> m.type == mahjong.engine.MeldType.CLOSED_KAN }) })
                 }
             }
             return out
+        }
+    }
+}
+
+/**
+ * How a number of points is formed, step by step: han from each yaku and bonus tile, fu,
+ * basic points, then the payment for a dealer or non-dealer, rounded up.
+ */
+class PointsRecipe(
+    /** The han: one line per yaku and bonus tile, e.g. "Riichi" to "1 han". */
+    val han: List<Pair<String, String>>,
+    /** The fu: one line per part, or a note when it is assumed. */
+    val fu: List<Pair<String, String>>,
+    /** From han and fu to the final points, in plain words. */
+    val steps: List<String>,
+    val total: Int,
+    val exact: Boolean,
+    val note: String? = null,
+) {
+    companion object {
+        private fun up100(x: Int) = (x + 99) / 100 * 100
+
+        /** From basic points to what you receive. */
+        private fun payment(base: Int, dealer: Boolean, tsumo: Boolean): Pair<List<String>, Int> {
+            val out = ArrayList<String>()
+            return if (!tsumo) {
+                val m = if (dealer) 6 else 4
+                val raw = base * m
+                out.add("Ron (someone discards your tile): they pay basic × $m${if (dealer) " (you are the dealer)" else ""} = ${fmt(base)} × $m = ${fmt(raw)}")
+                if (up100(raw) != raw) out.add("Rounded up to the next 100: ${fmt(up100(raw))}")
+                out to up100(raw)
+            } else if (dealer) {
+                val each = up100(base * 2)
+                out.add("Tsumo as the dealer: every other player pays basic × 2 = ${fmt(base * 2)} → ${fmt(each)} each")
+                out.add("Three players × ${fmt(each)} = ${fmt(each * 3)}")
+                out to each * 3
+            } else {
+                val d = up100(base * 2); val o = up100(base)
+                out.add("Tsumo: the dealer pays basic × 2 = ${fmt(d)}, the other two pay basic × 1 = ${fmt(o)} each (rounded up to 100)")
+                out.add("${fmt(d)} + ${fmt(o)} + ${fmt(o)} = ${fmt(d + 2 * o)}")
+                out to d + 2 * o
+            }
+        }
+
+        private fun baseSteps(han: Int, fu: Int, yakuman: Int = 0): Pair<List<String>, Int> {
+            val out = ArrayList<String>()
+            if (yakuman > 0) { out.add("Yakuman: basic points are fixed at 8,000${if (yakuman > 1) " × $yakuman" else ""}"); return out to 8000 * yakuman }
+            val hv = mahjong.engine.ScoreMath.base(han, fu)
+            if (hv.limit.isNotEmpty() && (han >= 5 || hv.base == 2000 && fu * (1 shl (han + 2)) >= 2000)) {
+                if (han < 5) out.add("fu × 2^(han+2) = $fu × ${1 shl (han + 2)} = ${fmt(fu * (1 shl (han + 2)))}, which is over 2,000")
+                out.add("$han han is ${hv.limit}: basic points are fixed at ${fmt(hv.base)}")
+            } else out.add("Basic points = fu × 2^(han + 2) = $fu × 2^${han + 2} = $fu × ${1 shl (han + 2)} = ${fmt(hv.base)}")
+            return out to hv.base
+        }
+
+        /** The exact recipe of a scored hand. */
+        fun exact(s: mahjong.engine.Score, dealer: Boolean, tsumo: Boolean, withRiichi: Boolean): PointsRecipe {
+            val han = s.yaku.map { it.yaku.english to if (s.yakumanCount > 0 && it.han >= 13) "yakuman" else "${it.han} han" }.toMutableList()
+            if (s.dora > 0) han.add("Dora (bonus tiles) × ${s.dora}" to "${s.dora} han")
+            if (s.uraDora > 0) han.add("Ura-dora × ${s.uraDora}" to "${s.uraDora} han")
+            han.add("Total" to if (s.yakumanCount > 0) "yakuman" else "${s.han} han")
+            val fu = s.fuItems.map { it.label to "${it.fu} fu" }.toMutableList()
+            if (s.yakumanCount == 0) fu.add("Total, rounded up to 10" to "${s.fu} fu")
+            val steps = ArrayList<String>()
+            val (b1, base) = baseSteps(s.han, s.fu, s.yakumanCount)
+            steps.addAll(b1)
+            val (p, total) = payment(base, dealer, tsumo)
+            steps.addAll(p)
+            return PointsRecipe(han, if (s.han >= 5 || s.yakumanCount > 0) emptyList() else fu, steps, total, true,
+                if (withRiichi) "Counts riichi: you need to declare it for this hand to score." else null)
+        }
+
+        /** Exact recipe for winning on [w] with the 13 tiles [counts]. */
+        fun forWait(g: Game, counts: IntArray, melds: List<mahjong.engine.Meld>, w: Int, dealer: Boolean): PointsRecipe? {
+            val ws = Reader.waitScore(g, HUMAN, counts, melds, w) ?: return null
+            return exact(ws.score, dealer, ws.tsumo, ws.withRiichi)
+        }
+
+        /** Estimated recipe for a hand that is not ready yet: the yaku of the planned hand, 30 fu assumed. */
+        fun estimate(plan: HandPlan, dealer: Boolean, closed: Boolean): PointsRecipe {
+            val han = ArrayList<Pair<String, String>>()
+            var sum = 0
+            if (plan.needsRiichi) { han.add("Riichi (declared when ready)" to "1 han"); sum += 1 }
+            for (y in plan.yaku) {
+                val h = if (closed) y.han else maxOf(y.openHan, 0)
+                han.add(y.english to "$h han"); sum += h
+            }
+            val dora = plan.han - sum
+            if (dora > 0) han.add("Dora (bonus tiles) × $dora" to "$dora han")
+            han.add("Total" to "${plan.han} han")
+            val fu = listOf("Typical hand (the real fu depends on the final shape and how you win)" to "30 fu")
+            val (b1, base) = baseSteps(plan.han, 30)
+            val (p, total) = payment(base, dealer, false)
+            return PointsRecipe(han, if (plan.han >= 5) emptyList() else fu, b1 + p, total, false,
+                "An estimate: your hand is not ready yet. It assumes you complete ${plan.label} with the tiles still needed.")
         }
     }
 }

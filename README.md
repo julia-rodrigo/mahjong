@@ -89,6 +89,8 @@ Later versions install over the old one and keep your saved game.
   explains how that compares; tap a tile twice to discard.
 - Points per discard: select a tile and the 💰 line shows what your hand is worth after
   discarding it, and how much more or less that is than the tutor's pick (⚠ in red when lower).
+- 🧮 on the points line: how the points are formed, step by step (han from each yaku and bonus
+  tile, fu, basic points, dealer/non-dealer payment, rounding).
 - 💰 Under your hand: what it is worth in points right now (exact when ready, an estimate of
   the closest winning hand otherwise), updated after every draw, discard and call.
 - How many tiles from ready you are, shown next to "Your hand" (sorted or grouped) and for

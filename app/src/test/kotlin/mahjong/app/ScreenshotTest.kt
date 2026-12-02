@@ -509,6 +509,13 @@ class ScreenshotTest {
         rule.onNodeWithTag("discard-worth").assertExists()
         assertTrue("points per discard", vm.coach!!.worths.isNotEmpty())
         println("WORTHS " + vm.coach!!.worths.values.joinToString { "${mahjong.engine.Tiles.name(it.tile)}=${it.text}" })
+        for (w in vm.coach!!.worths.values) w.recipe?.let { assertEquals("recipe adds up for ${w.tile}", w.points, it.total) }
+        vm.handNow?.value?.let { hv -> hv.recipe?.let { assertEquals("hand recipe adds up", hv.points, it.total) } }
+        // 🧮 shows how the points are formed
+        rule.onAllNodesWithTag("points-recipe")[0].performClick()
+        rule.waitForIdle()
+        shot("73-points-recipe")
+        rule.onNodeWithTag("recipe-close").performClick()
         println("GUIDE COMPARE ${vm.guideSay?.text}")
         shot("71-guide-compare")
         // tap it again: discarded, the bubble goes away

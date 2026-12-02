@@ -178,6 +178,25 @@ object Reader {
         return out
     }
 
+    /** The full score of winning on [w] (ron, or tsumo when ron is impossible), riichi added when the hand needs it. */
+    class WaitScore(val tile: Int, val score: Score, val tsumo: Boolean, val withRiichi: Boolean)
+
+    fun waitScore(game: Game, p: Int, counts: IntArray, melds: List<Meld>, w: Int): WaitScore? {
+        val pl = game.state.players[p]
+        val closed = melds.all { it.type == MeldType.CLOSED_KAN }
+        val c = counts.copyOf().also { it[w]++ }
+        fun ctx(tsumo: Boolean, riichi: Boolean) = game.context(p, w, tsumo).copy(
+            riichi = riichi || pl.riichi, ippatsu = false, haitei = false, houtei = false, rinshan = false,
+            chankan = false, tenhou = false, chiihou = false, uraIndicators = emptyList(),
+        )
+        for (riichi in listOf(false, true)) {
+            if (riichi && (!closed || pl.riichi)) break
+            Scorer.evaluate(c, melds, ctx(false, riichi))?.let { return WaitScore(w, it, false, riichi) }
+            Scorer.evaluate(c, melds, ctx(true, riichi))?.let { return WaitScore(w, it, true, riichi) }
+        }
+        return null
+    }
+
     fun describe(s: Score): String {
         val names = s.yaku.map { it.yaku.english }.toMutableList()
         if (s.dora > 0) names.add("Dora ${s.dora}")

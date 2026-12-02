@@ -511,6 +511,7 @@ private fun HandWorthLine(vm: GameViewModel, score: Int) {
                 Text((if (sw.away <= 0) "ready · " else "${sw.away} from ready · ") + sw.label, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
+            sw.recipe?.let { RecipeButton(vm, it, "If you discard ${Tiles.name(sel)}") }
         }
         return
     }
@@ -539,7 +540,51 @@ private fun HandWorthLine(vm: GameViewModel, score: Int) {
                 Text(w.detail, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
+        w?.recipe?.let { RecipeButton(vm, it, w.title) }
     }
+}
+
+/** 🧮: opens how the points are formed. */
+@Composable
+private fun RecipeButton(vm: GameViewModel, r: PointsRecipe, title: String) {
+    var open by remember { mutableStateOf(false) }
+    Text("🧮", fontSize = 18.sp, modifier = Modifier.testTag("points-recipe").padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
+        .background(Palette.FeltLight).clickable { open = true }.padding(horizontal = 7.dp, vertical = 3.dp))
+    if (open) PointsRecipeDialog(vm, r, title) { open = false }
+}
+
+/** Step by step: han, fu, basic points, payment. */
+@Composable
+fun PointsRecipeDialog(vm: GameViewModel, r: PointsRecipe, title: String, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose, Modifier.testTag("recipe-close")) { Text("Got it") } },
+        dismissButton = { TextButton({ onClose(); vm.openScoring() }) { Text("How scoring works") } },
+        title = { Text("🧮 How ${if (r.exact) "" else "≈ "}${fmt(r.total)} points are formed") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(title, color = Palette.InkDim, fontSize = 12.sp)
+                r.note?.let { Text(it, color = Palette.Warn, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp)) }
+                @Composable fun table(head: String, rows: List<Pair<String, String>>, color: Color) {
+                    if (rows.isEmpty()) return
+                    Text(head, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                    rows.forEachIndexed { i, (a, b) ->
+                        val last = i == rows.size - 1 && a.startsWith("Total")
+                        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                            Text(a, color = if (last) Palette.Ink else Palette.InkDim, fontSize = 13.sp, fontWeight = if (last) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                            Text(b, color = if (last) color else Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                table("1. Han: the value of your yaku and bonus tiles", r.han, Palette.Gold)
+                table("2. Fu: points for the shape of the hand", r.fu, Palette.Blue)
+                Text("${if (r.fu.isEmpty()) "2" else "3"}. From han and fu to points", color = Palette.Good, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                r.steps.forEach { Text("• $it", color = Palette.Ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp)) }
+                Text("= ${if (r.exact) "" else "≈ "}${fmt(r.total)} points", color = Palette.Gold, fontSize = 18.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 8.dp))
+                if (r.fu.isEmpty()) Text("With 5 han or more the fu no longer matter: the points are fixed (mangan and above).", color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        },
+    )
 }
 
 @Composable
