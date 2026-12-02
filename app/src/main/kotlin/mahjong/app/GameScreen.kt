@@ -326,7 +326,14 @@ private fun Header(st: GameState, labels: Boolean, onScores: () -> Unit, onMenu:
                 Text("bonus ⓘ", color = Palette.InkDim, fontSize = 9.sp, lineHeight = 10.sp)
             }
             Spacer(Modifier.width(4.dp))
-            for (ind in st.revealedDora) TileView(Tiles.doraFor(ind), 26.dp, labels = labels, outline = Palette.Gold, tint = Color(0xFFFFF1C4))
+            // The face-up indicator (one of its 4 copies is used up here), then the bonus tile it points to.
+            val many = st.revealedDora.size > 1
+            st.revealedDora.forEachIndexed { i, ind ->
+                if (i > 0) Spacer(Modifier.width(4.dp))
+                TileView(ind, if (many) 16.dp else 19.dp, labels = labels, dim = true)
+                Text("→", color = Palette.Gold, fontSize = if (many) 10.sp else 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 1.dp))
+                TileView(Tiles.doraFor(ind), if (many) 22.dp else 26.dp, labels = labels, outline = Palette.Gold, tint = Color(0xFFFFF1C4))
+            }
         }
         Spacer(Modifier.width(8.dp))
         Text("Repeats ${st.honba}\nRiichi bets ${st.riichiSticks}", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.weight(1f))
@@ -1280,6 +1287,11 @@ private fun DoraDialog(vm: GameViewModel, g: Game, onClose: () -> Unit) {
                         }
                         Text("  ${unseen[d]} more still hidden", fontSize = 12.sp, color = Palette.InkDim)
                     }
+                    Text(
+                        "The face-up ${Tiles.name(ind)} is one of its 4 copies, so only 3 other ${Tiles.name(ind)} can still turn up. " +
+                            "The bonus tile ${Tiles.name(d)} is not used up: all 4 copies of it are still in play (${unseen[d]} of them not seen yet by you).",
+                        fontSize = 12.sp, lineHeight = 16.sp, color = Palette.InkDim, modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
                 Text("The tile turned over in the dead wall is only the indicator. The dora is the NEXT tile after it: 3 → 4, 9 → 1, East → South → West → North → East, White → Green → Red → White.",
                     fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
