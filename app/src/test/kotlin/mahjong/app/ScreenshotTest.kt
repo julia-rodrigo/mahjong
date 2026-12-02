@@ -555,6 +555,46 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.setAllExtras(false) }
     }
 
+    @Test fun uraDoraReveal() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame(); vm.startPanel = false }
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            val st = vm.game!!.state
+            val pl = st.players[HUMAN]
+            val tiles = Tiles.parse("234m567m345p678s5z5z")
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = tiles.last(); pl.riichi = true; st.callsMade = true  // not the first draw (that would be a yakuman)
+            st.uraIndicators[0] = Tiles.parse("3m")[0]   // ura indicator 3-man: 4-man is ura-dora, and we hold one
+            vm.animations = true
+            vm.humanAct(Action.Tsumo)
+        }
+        assertEquals(Phase.HAND_END, vm.game!!.state.phase)
+        val r = vm.game!!.state.result!!
+        println("URA ${r.uraIndicators} score=${r.wins.firstOrNull()?.score}")
+        assertTrue("ura-dora counted", r.wins[0].score.uraDora >= 1)
+        // watch the reveal frame by frame
+        var t = 0
+        while (rule.onAllNodesWithTag("dora-reveal").fetchSemanticsNodes().isEmpty() && t++ < 200) rule.mainClock.advanceTimeBy(50)
+        println("URA reveal visible after ${t * 50} ms")
+        java.io.File("build/shots/ura-frames").mkdirs()
+        for (f in 0 until 12) {
+            rule.onNodeWithTag("dora-reveal").captureRoboImage("build/shots/ura-frames/f$f.png")
+            rule.mainClock.advanceTimeBy(250)
+        }
+        repeat(40) { rule.mainClock.advanceTimeBy(100) }
+        rule.onRoot().captureRoboImage("build/shots/77-ura-revealed.png")
+        rule.mainClock.autoAdvance = true
+        rule.runOnUiThread { vm.animations = false }
+    }
+
     @Test fun widget() {
         val ctx = rule.activity
         val parent = android.widget.FrameLayout(ctx)

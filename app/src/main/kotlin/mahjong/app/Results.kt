@@ -5,6 +5,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
@@ -96,6 +102,7 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
             Text(st.handName + if (r.isDraw) ": draw" else ": hand over", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
             if (r.wins.isNotEmpty()) Text("Saved to your winning hands collection.", color = Palette.InkDim, fontSize = 12.sp)
+            if (r.wins.isNotEmpty()) key(st.handSerial) { DoraReveal(vm, g, minOf(tile * 1.5f, 34.dp)) }
             for (win in r.wins) WinCard(vm, g, win, tile)
             if (r.isDraw) Card {
                 Text("Nobody won before the wall ran out.", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -111,15 +118,6 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
             }
             Card { EveryonesHands(vm, g, tile) }
             Card {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Dora  ", color = Palette.InkDim, fontSize = 13.sp)
-                    for (i in st.revealedDora) TileView(Tiles.doraFor(i), tile, labels = vm.labels)
-                    if (r.uraIndicators.isNotEmpty()) {
-                        Text("   Ura dora  ", color = Palette.InkDim, fontSize = 13.sp)
-                        for (i in r.uraIndicators) TileView(Tiles.doraFor(i), tile, labels = vm.labels)
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
                 Text("Where the points went", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 for (p in st.active) {
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -246,5 +244,92 @@ private fun EveryonesHands(vm: GameViewModel, g: Game, tile: Dp) {
             if (pl.melds.isNotEmpty()) Row(Modifier.padding(top = 2.dp)) { for (m in pl.melds) MeldView(m, p, tile * .9f, vm.labels, Modifier.padding(end = 4.dp)) }
             if (status.isNotEmpty()) Text(status, color = Palette.InkDim, fontSize = 12.sp)
         }
+    }
+}
+
+/** One flipping tile: face down first, then it turns over (around its vertical axis) to show [kind]. */
+@Composable
+private fun FlipTile(kind: Int, width: Dp, open: Boolean, labels: Boolean, animate: Boolean, outline: Color? = null, tint: Color? = null) {
+    val turn = remember { Animatable(if (open && !animate) 180f else 0f) }
+    LaunchedEffect(open) { if (open) { if (animate) turn.animateTo(180f, tween(650)) else turn.snapTo(180f) } }
+    val a = turn.value
+    Box(Modifier.graphicsLayer { rotationY = a; cameraDistance = 12f * density }) {
+        if (a < 90f) TileView(kind, width, labels = labels, faceDown = true)
+        else Box(Modifier.graphicsLayer { rotationY = 180f }) { TileView(kind, width, labels = labels, outline = outline, tint = tint) }
+    }
+}
+
+/**
+ * The end-of-hand bonus-tile reveal: the dora indicators and their bonus tiles, then, when a winner
+ * declared riichi, the tiles underneath are turned over one by one to show the ura-dora.
+ */
+@Composable
+private fun DoraReveal(vm: GameViewModel, g: Game, tile: Dp) {
+    val st = g.state
+    val r = st.result ?: return
+    val inds = st.revealedDora
+    val ura = r.uraIndicators
+    val riichiWinners = r.wins.filter { st.players[it.winner].riichi || it.score.yaku.any { y -> y.yaku == mahjong.engine.Yaku.RIICHI || y.yaku == mahjong.engine.Yaku.DOUBLE_RIICHI } }
+    // steps: each dora appears, then each ura flips
+    val total = inds.size + ura.size
+    var step by remember { mutableIntStateOf(if (vm.animations) 0 else total) }
+    LaunchedEffect(Unit) {
+        if (!vm.animations) return@LaunchedEffect
+        delay(400)
+        while (step < total) { delay(if (step < inds.size) 450 else 1100); step++ }
+    }
+    // The messages wait until the tile has finished turning over.
+    var settled by remember { mutableIntStateOf(step) }
+    LaunchedEffect(step) { if (vm.animations && step > 0) delay(700); settled = step }
+    fun held(w: WinInfo, k: Int) = (w.hand + w.winTile + w.melds.flatMap { it.tiles }).count { it == k }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+            .clickable { step = total }.padding(12.dp).testTag("dora-reveal"),
+    ) {
+        Text("Bonus tiles", color = Palette.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        Text(if (step < total) "Tap to show them all at once." else "The indicator points to the next tile: that tile is the bonus.",
+            color = Palette.InkDim, fontSize = 12.sp)
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.padding(end = 6.dp)) {
+                Text("Dora", color = Palette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.height(tile * 1.36f).padding(top = tile * .4f))
+                if (ura.isNotEmpty()) Text("Ura", color = Palette.Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = tile * .5f))
+            }
+            inds.forEachIndexed { i, ind ->
+                Column(Modifier.padding(end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FlipTile(ind, tile * .8f, step > i, vm.labels, vm.animations)
+                        Text("→", color = Palette.Gold, fontSize = 12.sp)
+                        FlipTile(Tiles.doraFor(ind), tile, step > i, vm.labels, vm.animations, outline = Palette.Gold, tint = Color(0xFFFFF1C4))
+                    }
+                    // the ura indicator lies under this dora indicator
+                    if (i < ura.size) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val open = step > inds.size + i
+                        FlipTile(ura[i], tile * .8f, open, vm.labels, vm.animations)
+                        Text("→", color = if (open) Palette.Blue else Color.Transparent, fontSize = 12.sp)
+                        FlipTile(Tiles.doraFor(ura[i]), tile, open, vm.labels, vm.animations, outline = Palette.Blue, tint = Color(0xFFDDEBFF))
+                    }
+                }
+            }
+        }
+        // what the dora gave each winner
+        if (settled >= inds.size) for (w in r.wins) {
+            val hits = inds.sumOf { held(w, Tiles.doraFor(it)) }
+            val who = if (w.winner == HUMAN) "You hold" else "${PLAYER_NAMES[w.winner]} holds"
+            Text(if (hits > 0) "$who $hits dora: +$hits han!" else "$who no dora.", color = if (hits > 0) Palette.Gold else Palette.InkDim,
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (ura.isNotEmpty()) {
+            if (settled >= inds.size && settled < total) Text("Riichi win! Turning over the tiles underneath the indicators… (${settled - inds.size} of ${ura.size})",
+                color = Palette.Blue, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            if (settled >= total) for (w in riichiWinners) {
+                val hits = ura.sumOf { held(w, Tiles.doraFor(it)) }
+                val who = if (w.winner == HUMAN) "You" else PLAYER_NAMES[w.winner]
+                Text(if (hits > 0) "Ura-dora! $who ${if (w.winner == HUMAN) "hold" else "holds"} $hits: +$hits han, a lucky surprise!" else "Ura-dora: no luck this time for $who.",
+                    color = if (hits > 0) Palette.Blue else Palette.InkDim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+            }
+            if (settled >= total) Text("Ura-dora only count for a player who declared riichi. Each kan added one more pair of indicators.",
+                color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp))
+        } else if (settled >= total) Text("No riichi winner, so the tiles under the indicators (ura-dora) stay hidden.",
+            color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

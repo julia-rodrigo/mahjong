@@ -84,6 +84,8 @@ Later versions install over the old one and keep your saved game.
   (also after undoing back to the deal). Go back to the previous or the first deal. Shuffle
   "Neutral" (random) or "Toward goal" (e.g. more pairs and triplets for Kan / Rinshan Kaihou).
 - A notice each time a kan opens a new bonus (dora) tile.
+- End of a won hand: the dora indicators turn over one by one, then (after a riichi win) the
+  tiles underneath flip over to reveal the ura-dora, with how many each winner holds.
 - Extras (Settings → EXTRAS, all off by default so the game plays the classic way; one switch
   turns them all on, or pick them one by one): points under your hand, tiles from ready,
   reshuffle at the start, new bonus tile notice, guided tutor and its voice.
