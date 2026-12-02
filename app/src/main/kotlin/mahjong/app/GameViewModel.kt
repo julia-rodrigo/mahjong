@@ -313,7 +313,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         if (r.careful.isNotEmpty()) "Tiles to be careful with:" else "", r.careful, Palette.Blue)
                     scheduleNoticeEnd(noticeId - 1)
                 }
-                e is GameEvent.DoraRevealed -> {
+                e is GameEvent.DoraRevealed && doraNotice -> {
                     val n = st.doraRevealed
                     val dora = Tiles.doraFor(e.indicator)
                     val left = 5 - n
@@ -653,9 +653,31 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     fun setShuffleTowardGoalPref(v: Boolean) { shuffleTowardGoal = v; prefs.edit().putBoolean("shuffleTowardGoal", v).apply() }
 
-    /** True while nobody has discarded yet in this hand, so it can still be dealt again. */
+    // ----- extras: each can be switched on in the settings; all are off by default (the classic game) -----
+
+    /** 💰 What your hand is worth, under your tiles (and per discard, with 🧮). */
+    var showWorth by mutableStateOf(prefs.getBoolean("xWorth", false)); private set
+    fun setShowWorthPref(v: Boolean) { showWorth = v; prefs.edit().putBoolean("xWorth", v).apply() }
+    /** "N tiles from ready" next to "Your hand". */
+    var showReady by mutableStateOf(prefs.getBoolean("xReady", false)); private set
+    fun setShowReadyPref(v: Boolean) { showReady = v; prefs.edit().putBoolean("xReady", v).apply() }
+    /** Reshuffle before the first discard, with deal history and shuffling toward a goal. */
+    var shuffleTools by mutableStateOf(prefs.getBoolean("xShuffle", false)); private set
+    fun setShuffleToolsPref(v: Boolean) { shuffleTools = v; prefs.edit().putBoolean("xShuffle", v).apply() }
+    /** A notice each time a kan opens a new bonus tile. */
+    var doraNotice by mutableStateOf(prefs.getBoolean("xDoraNotice", false)); private set
+    fun setDoraNoticePref(v: Boolean) { doraNotice = v; prefs.edit().putBoolean("xDoraNotice", v).apply() }
+
+    /** True when every extra is on. */
+    val allExtras: Boolean get() = showWorth && showReady && shuffleTools && doraNotice && guided
+    /** Switches every extra on or off at once. */
+    fun setAllExtras(v: Boolean) {
+        setShowWorthPref(v); setShowReadyPref(v); setShuffleToolsPref(v); setDoraNoticePref(v); setGuidedPref(v)
+    }
+
+    /** True while nobody has discarded yet in this hand, so it can still be dealt again (with the reshuffle extra on). */
     val canReshuffle: Boolean
-        get() = game?.state?.let { st -> st.phase == Phase.DISCARD && st.players.all { it.discards.isEmpty() && it.melds.isEmpty() } } == true
+        get() = shuffleTools && game?.state?.let { st -> st.phase == Phase.DISCARD && st.players.all { it.discards.isEmpty() && it.melds.isEmpty() } } == true
     /** How many times this hand has been dealt again. */
     var reshuffles by mutableIntStateOf(0)
         private set

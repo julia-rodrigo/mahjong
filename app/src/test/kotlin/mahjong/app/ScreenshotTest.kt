@@ -15,6 +15,8 @@ import mahjong.engine.Phase
 import mahjong.engine.Tiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertCountEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +38,7 @@ class ScreenshotTest {
 
     @Test fun playThrough() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.setShowWorthPref(true); vm.setShowReadyPref(true); vm.setShuffleToolsPref(true); vm.setDoraNoticePref(true) }
         vm.aiDelay = 0
         vm.animations = false
         shot("00-splash")
@@ -430,6 +433,7 @@ class ScreenshotTest {
 
     @Test fun newBonusTileNotice() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.setShowWorthPref(true); vm.setShowReadyPref(true); vm.setShuffleToolsPref(true); vm.setDoraNoticePref(true) }
         rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame(); vm.startPanel = false }
         var guard = 0
         while (guard++ < 2000) {
@@ -456,6 +460,7 @@ class ScreenshotTest {
 
     @Test fun startPanelTight() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.setShowWorthPref(true); vm.setShowReadyPref(true); vm.setShuffleToolsPref(true); vm.setDoraNoticePref(true) }
         rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(true); vm.setStartWaitsPref(true); vm.setTutorCollapsedPref(true); vm.setGroupHandPref(true); vm.newGame() }
         var wh = 0
         while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
@@ -482,6 +487,7 @@ class ScreenshotTest {
 
     @Test fun guidedTutor() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.setShowWorthPref(true); vm.setShowReadyPref(true); vm.setShuffleToolsPref(true); vm.setDoraNoticePref(true) }
         rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.setGuidedPref(true); vm.setGuideSpeaksPref(false); vm.newGame(); vm.startPanel = false }
         fun waitForPick(): Boolean {
             var guard = 0
@@ -528,6 +534,25 @@ class ScreenshotTest {
         println("GUIDE GOAL ${vm.guideSay?.text}")
         shot("72-guide-goal")
         rule.runOnUiThread { vm.chooseTarget(null); vm.setGuidedPref(false) }
+    }
+
+    @Test fun extrasOffIsClassic() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setAllExtras(false); vm.setDealTipsPref(true); vm.setStartWaitsPref(true); vm.newGame() }
+        var wh = 0
+        while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
+        rule.waitForIdle()
+        assertFalse(vm.allExtras)
+        assertFalse("no reshuffle in the classic game", vm.canReshuffle)
+        rule.onAllNodesWithTag("reshuffle").assertCountEquals(0)
+        rule.onAllNodesWithTag("hand-worth").assertCountEquals(0)
+        shot("74-classic-start")
+        rule.runOnUiThread { vm.startPanel = false }
+        shot("75-classic-game")
+        // one switch turns everything on
+        rule.runOnUiThread { vm.setAllExtras(true); vm.setGuideSpeaksPref(false) }
+        assertTrue(vm.allExtras && vm.showWorth && vm.showReady && vm.shuffleTools && vm.doraNotice && vm.guided)
+        rule.runOnUiThread { vm.setAllExtras(false) }
     }
 
     @Test fun widget() {

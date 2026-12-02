@@ -85,7 +85,7 @@ fun GameScreen(vm: GameViewModel) {
         val h = maxHeight.value
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
-        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF) 44f else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
+        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) 44f else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
         // The starting-hand panel needs room for its title, shuffle options and pinned buttons.
         val panelMin = if (vm.startPanel) 300f else if (vm.tutorCollapsed) 60f else 190f
         val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
@@ -260,7 +260,7 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
         }
         // Always visible, whatever the screen size: shuffle mode and deals, reshuffle, pick a goal, start.
         // Pinned: how far this deal is from ready, and the three buttons.
-        vm.game?.let { g ->
+        if (vm.shuffleTools) vm.game?.let { g ->
             val (t, c) = readyShort(vm.tilesFromReady(g.state), g.state.players[HUMAN].hand.size == 14)
             Text("This deal: $t" + if (vm.dealCount > 1) "  (deal ${vm.dealIndex + 1} of ${vm.dealCount})" else "", color = c, fontSize = 15.sp, fontWeight = FontWeight.Black,
                 modifier = Modifier.testTag("deal-ready").padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 4.dp))
@@ -393,7 +393,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val wind = st.seatWind(HUMAN) - Tiles.EAST
             // One line that shortens itself, so the Sorted/Group button keeps its shape.
-            val ready = vm.handNow?.takeIf { vm.tutorLevel != TutorLevel.OFF }?.let { hn -> readyShort(hn.shanten, hn.tiles == 14 && hn.readyDiscards.isNotEmpty()) }
+            val ready = vm.handNow?.takeIf { vm.tutorLevel != TutorLevel.OFF && vm.showReady }?.let { hn -> readyShort(hn.shanten, hn.tiles == 14 && hn.readyDiscards.isNotEmpty()) }
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     append("Your hand · ${Tiles.WIND_NAMES[wind]}${if (wind == 0) " (dealer)" else ""}")
@@ -475,7 +475,7 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 Text(" $label", color = Palette.InkDim, fontSize = 10.sp)
             }
         }
-        if (vm.tutorLevel != TutorLevel.OFF) HandWorthLine(vm, pl.score)
+        if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) HandWorthLine(vm, pl.score)
     }
 }
 
