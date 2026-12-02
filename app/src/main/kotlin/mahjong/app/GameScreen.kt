@@ -91,8 +91,9 @@ fun GameScreen(vm: GameViewModel) {
         Column(Modifier.fillMaxSize()) {
             key(v) { Header(st, vm.labels, { standings = true }, { menu = true }, { doraHelp = true }) }
             // Notices and yaku cards take the place of the hints, so they never cover the table.
-            val slot = if (vm.tutorCollapsed) Modifier.heightIn(max = 170.dp) else Modifier.weight(1f)
             val notice = vm.notice
+            val slot = if (!vm.tutorCollapsed) Modifier.weight(1f)
+                else if (vm.startPanel && notice == null) Modifier.heightIn(max = 330.dp) else Modifier.heightIn(max = 170.dp)
             when {
                 notice != null -> key(notice.id) { NoticePanel(vm, notice, slot) }
                 vm.startPanel -> StartPanel(vm, st.handName, slot)
@@ -159,7 +160,7 @@ private fun UndoPreviousDialog(vm: GameViewModel, handName: String) {
  * so you can go back to the previous deal or the first one.
  */
 @Composable
-fun ShuffleBar(vm: GameViewModel, modifier: Modifier = Modifier, withButton: Boolean) {
+fun ShuffleBar(vm: GameViewModel, modifier: Modifier = Modifier, withButton: Boolean, showReady: Boolean = true) {
     if (!vm.canReshuffle) return
     @Composable fun chip(text: String, tag: String, enabled: Boolean = true, on: Boolean = false, click: () -> Unit) =
         Text(text, color = if (!enabled) Palette.InkDim.copy(alpha = .45f) else if (on) Palette.OnGold else Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -172,7 +173,7 @@ fun ShuffleBar(vm: GameViewModel, modifier: Modifier = Modifier, withButton: Boo
             chip("Neutral", "shuffle-neutral", on = !vm.shuffleTowardGoal) { vm.setShuffleTowardGoalPref(false) }
             chip("🎯 Toward goal", "shuffle-goal", on = vm.shuffleTowardGoal) { vm.setShuffleTowardGoalPref(true) }
         }
-        vm.game?.let { g ->
+        if (showReady) vm.game?.let { g ->
             val away = vm.tilesFromReady(g.state)
             val (t, c) = readyShort(away, g.state.players[HUMAN].hand.size == 14)
             Text("This deal: $t", color = c, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.testTag("deal-ready").padding(top = 4.dp, start = 2.dp))
@@ -244,6 +245,7 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
     ) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text("$handName: your starting hand", color = Palette.Gold, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            ShuffleBar(vm, Modifier.padding(top = 4.dp, bottom = 2.dp), withButton = false, showReady = false)
             Text("These are the winning hands your tiles could become. Tap \"Aim for this\" to make one your target.", color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Show my hand grouped into sets", color = Palette.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -253,7 +255,12 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
             HandNowSection(vm, null)
         }
         // Always visible, whatever the screen size: shuffle mode and deals, reshuffle, pick a goal, start.
-        ShuffleBar(vm, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp), withButton = false)
+        // Pinned: how far this deal is from ready, and the three buttons.
+        vm.game?.let { g ->
+            val (t, c) = readyShort(vm.tilesFromReady(g.state), g.state.players[HUMAN].hand.size == 14)
+            Text("This deal: $t" + if (vm.dealCount > 1) "  (deal ${vm.dealIndex + 1} of ${vm.dealCount})" else "", color = c, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.testTag("deal-ready").padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 4.dp))
+        }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (vm.canReshuffle) BigButton("🔀 Reshuffle", vm::reshuffle,
                 Modifier.testTag("reshuffle").weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)

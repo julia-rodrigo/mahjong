@@ -139,19 +139,19 @@ class ScreenshotTest {
         rule.onNodeWithTag("deal-ready").assertExists()
         shot("60-reshuffled")
         // back to the first deal, then forward again
-        rule.onNodeWithTag("deal-first").performClick()
+        rule.onNodeWithTag("deal-first").performScrollTo().performClick()
         assertEquals("first deal is back", firstHand, vm.game!!.state.players[HUMAN].hand.toList())
-        rule.onNodeWithTag("deal-next").performClick()
+        rule.onNodeWithTag("deal-next").performScrollTo().performClick()
         assertEquals(1, vm.dealIndex)
         // shuffle toward a goal: kan wants pairs and triplets
         rule.runOnUiThread { vm.chooseTarget(mahjong.engine.Focus.KAN) }
-        rule.onNodeWithTag("shuffle-goal").performClick()
+        rule.onNodeWithTag("shuffle-goal").performScrollTo().performClick()
         rule.onNodeWithTag("reshuffle").performClick()
         val c = vm.game!!.state.players[HUMAN].counts()
         println("TOWARD KAN pairs+=${c.count { it >= 2 }} triplets+=${c.count { it >= 3 }}")
         assertTrue("a kan-friendly deal has pairs or triplets", c.count { it >= 2 } >= 2)
         shot("62-shuffle-toward-goal")
-        rule.onNodeWithTag("shuffle-neutral").performClick()
+        rule.onNodeWithTag("shuffle-neutral").performScrollTo().performClick()
         rule.runOnUiThread { vm.chooseTarget(null) }
         // the game must wait at the start panel until we tap Start
         val evStart = vm.game!!.state.events.size
@@ -450,6 +450,18 @@ class ScreenshotTest {
         assertTrue("a notice for the new bonus tile", n != null && n.title.contains("bonus tile"))
         assertEquals(2, vm.game!!.state.doraRevealed)
         shot("63-new-bonus-tile")
+    }
+
+    @Test fun startPanelTight() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(true); vm.setStartWaitsPref(true); vm.setTutorCollapsedPref(true); vm.setGroupHandPref(true); vm.newGame() }
+        var wh = 0
+        while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
+        shot("64-start-tight")
+        rule.onNodeWithTag("reshuffle").performClick()
+        rule.onNodeWithTag("reshuffle").performClick()
+        shot("65-start-tight-reshuffled")
+        rule.runOnUiThread { vm.setTutorCollapsedPref(false); vm.setGroupHandPref(false) }
     }
 
     @Test fun widget() {
