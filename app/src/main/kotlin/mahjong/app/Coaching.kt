@@ -77,6 +77,8 @@ class HandNow(
     val furiten: Boolean = false,
     /** Unseen copies of each tile kind, from your point of view. */
     val unseen: IntArray = IntArray(0),
+    /** What your hand is worth: shown under your tiles, updated after every move. */
+    val value: HandWorth? = null,
 ) {
     companion object {
         fun compute(g: Game): HandNow {
@@ -96,7 +98,82 @@ class HandNow(
                 }.toMap()
             } else emptyMap()
             val furiten = waits.isNotEmpty() && runCatching { g.isFuriten(HUMAN, waits) }.getOrDefault(false)
-            return HandNow(b, sh, plans, handSize, waits, readyDiscards, furiten, Analysis.unseen(g.state, HUMAN))
+            val worth = runCatching { HandWorth.of(g, counts, sh, handSize, plans, readyDiscards) }.getOrNull()
+            return HandNow(b, sh, plans, handSize, waits, readyDiscards, furiten, Analysis.unseen(g.state, HUMAN), worth)
+        }
+    }
+}
+
+/**
+ * What the player's hand is worth in points right now.
+ * [points] is what you would receive (the most likely way of winning), [detail] says where it comes from.
+ */
+class HandWorth(val title: String, val points: Int?, val detail: String, val sure: Boolean) {
+    companion object {
+        private fun ceil100(x: Int) = (x + 99) / 100 * 100
+
+        /** Rough ron value of a hand of [han] han (30 fu assumed below mangan). */
+        fun estimate(han: Int, dealer: Boolean): Int {
+            val base = mahjong.engine.ScoreMath.base(han, 30).base
+            return ceil100(base * if (dealer) 6 else 4)
+        }
+
+        fun of(g: Game, counts: IntArray, sh: Int, handSize: Int, plans: List<HandPlan>, readyDiscards: Map<Int, List<Int>>): HandWorth? {
+            val st = g.state
+            val pl = st.players[HUMAN]
+            val dealer = st.dealer == HUMAN
+            fun range(xs: List<Int>) = if (xs.isEmpty()) "" else if (xs.min() == xs.max()) fmt(xs.min()) else "${fmt(xs.min())}–${fmt(xs.max())}"
+            // A complete hand: what winning right now pays.
+            if (handSize == 14 && sh < 0 && pl.drawn >= 0) {
+                val c13 = counts.copyOf().also { it[pl.drawn]-- }
+                val v = Reader.waitValues(g, HUMAN, c13, pl.melds).firstOrNull { it.tile == pl.drawn }
+                if (v?.tsumo != null && !v.withRiichi) return HandWorth("Win now (Tsumo)", v.tsumo, v.desc, true)
+                if (v != null) return HandWorth("Complete, but no yaku", null, "This shape has no yaku, so it cannot win (riichi would have given it one).", true)
+            }
+            // Ready with 13 tiles: the value of each winning tile.
+            if (handSize == 13 && sh == 0) {
+                val vals = Reader.waitValues(g, HUMAN, counts, pl.melds)
+                val rons = vals.mapNotNull { it.ron }
+                val tsus = vals.mapNotNull { it.tsumo }
+                if (rons.isEmpty() && tsus.isEmpty()) return HandWorth("Ready, but no yaku", null, "You cannot win yet: declare riichi or change the hand to get a yaku.", true)
+                val best = vals.filter { it.ron != null || it.tsumo != null }.maxBy { it.ron ?: it.tsumo ?: 0 }
+                val needRiichi = vals.any { it.withRiichi } && !pl.riichi
+                return HandWorth(
+                    "If you win" + if (needRiichi) " (after riichi)" else "",
+                    best.ron ?: best.tsumo,
+                    (if (rons.isNotEmpty()) "Ron ${range(rons)}" else "") + (if (tsus.isNotEmpty()) (if (rons.isNotEmpty()) " · " else "") + "Tsumo ${range(tsus)}" else "") + " · " + best.desc,
+                    true,
+                )
+            }
+            // On your turn, one discard from ready: what the best ready discard is worth.
+            if (handSize == 14 && readyDiscards.isNotEmpty()) {
+                var bestTile = -1; var bestVal: WaitValue? = null
+                for (k in readyDiscards.keys) {
+                    val c = counts.copyOf().also { it[k]-- }
+                    for (v in Reader.waitValues(g, HUMAN, c, pl.melds)) {
+                        val pts = v.ron ?: v.tsumo ?: continue
+                        if (pts > (bestVal?.let { it.ron ?: it.tsumo } ?: -1)) { bestVal = v; bestTile = k }
+                    }
+                }
+                val bv = bestVal ?: return HandWorth("One discard from ready", null, "No discard gives a hand with a yaku yet: riichi would give it one.", false)
+                return HandWorth("Discard ${mahjong.engine.Tiles.name(bestTile)} → ready, worth up to", bv.ron ?: bv.tsumo,
+                    (if (bv.withRiichi) "with riichi · " else "") + bv.desc, true)
+            }
+            // Not ready: the closest winning hand, estimated.
+            val plan = plans.firstOrNull() ?: run {
+                if (handSize != 14) return null
+                val k = counts.indices.filter { counts[it] > 0 }.minByOrNull { k ->
+                    Shanten.shanten(counts.copyOf().also { it[k]-- }, pl.melds.size)
+                } ?: return null
+                Planner.plans(g, HUMAN, counts.copyOf().also { it[k]-- }, pl.melds, 1).firstOrNull()
+            } ?: return null
+            val away = plan.needed.size
+            return HandWorth(
+                "Closest win worth",
+                estimate(plan.han, dealer),
+                "${plan.label}${if (plan.needsRiichi) " (with riichi)" else ""} · ${plan.han} han · $away more tile${if (away == 1) "" else "s"} to win",
+                false,
+            )
         }
     }
 }

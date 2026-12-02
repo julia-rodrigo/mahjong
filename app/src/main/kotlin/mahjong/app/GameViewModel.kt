@@ -728,7 +728,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshHandNow() {
         val g = game ?: return
         val pl = g.state.players[HUMAN]
-        val key = "${g.state.handSerial}|${pl.hand.sorted()}|${pl.melds.size}|${pl.discards.size}"
+        val key = "${g.state.handSerial}|${pl.hand.sorted()}|${pl.melds.size}|${pl.discards.size}|${g.state.doraRevealed}|${pl.riichi}"
         if (key == handNowKey) return
         handNowKey = key
         handNowJob?.cancel()

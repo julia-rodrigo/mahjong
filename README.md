@@ -84,6 +84,8 @@ Later versions install over the old one and keep your saved game.
   (also after undoing back to the deal). Go back to the previous or the first deal. Shuffle
   "Neutral" (random) or "Toward goal" (e.g. more pairs and triplets for Kan / Rinshan Kaihou).
 - A notice each time a kan opens a new bonus (dora) tile.
+- 💰 Under your hand: what it is worth in points right now (exact when ready, an estimate of
+  the closest winning hand otherwise), updated after every draw, discard and call.
 - How many tiles from ready you are, shown next to "Your hand" (sorted or grouped) and for
   every deal while reshuffling, so you can go back to the best deal.
 - At the start of each hand, see the winning hands your own tiles can make and pick one as a

@@ -126,6 +126,8 @@ class ScreenshotTest {
         var wh = 0
         while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
         shot("24-start-panel")
+        rule.onNodeWithTag("hand-worth").assertExists()
+        println("WORTH ${vm.handNow?.value?.title} ${vm.handNow?.value?.points} ${vm.handNow?.value?.detail}")
         // reshuffle until we like the hand: the hand changes, the round stays
         val firstHand = vm.game!!.state.players[HUMAN].hand.toList()
         val hn = vm.game!!.state.handName
