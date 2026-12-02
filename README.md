@@ -84,6 +84,9 @@ Later versions install over the old one and keep your saved game.
   (also after undoing back to the deal). Go back to the previous or the first deal. Shuffle
   "Neutral" (random) or "Toward goal" (e.g. more pairs and triplets for Kan / Rinshan Kaihou).
 - A notice each time a kan opens a new bonus (dora) tile.
+- Guided tutor (setting): on your turn the tutor 🦉 picks your tile (following your goal), says
+  why and where to look, in a speech bubble at the top and out loud. Pick another tile and it
+  explains how that compares; tap a tile twice to discard.
 - 💰 Under your hand: what it is worth in points right now (exact when ready, an estimate of
   the closest winning hand otherwise), updated after every draw, discard and call.
 - How many tiles from ready you are, shown next to "Your hand" (sorted or grouped) and for

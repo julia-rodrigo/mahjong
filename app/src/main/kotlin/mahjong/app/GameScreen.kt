@@ -85,13 +85,15 @@ fun GameScreen(vm: GameViewModel) {
         val h = maxHeight.value
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
-        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF) 44f else 0f)
+        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF) 44f else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
         // The starting-hand panel needs room for its title, shuffle options and pinned buttons.
         val panelMin = if (vm.startPanel) 300f else if (vm.tutorCollapsed) 60f else 190f
         val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
         anim.geo = geo
         Column(Modifier.fillMaxSize()) {
             key(v) { Header(st, vm.labels, { standings = true }, { menu = true }, { doraHelp = true }) }
+            // The guided tutor speaks from the top of the screen, above the hints, never over the table.
+            if (vm.guided) GuideBubble(vm)
             // Notices and yaku cards take the place of the hints, so they never cover the table.
             val notice = vm.notice
             val slot = if (!vm.tutorCollapsed || (vm.startPanel && notice == null)) Modifier.weight(1f).heightIn(min = if (vm.startPanel) 240.dp else 0.dp)

@@ -480,6 +480,45 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.stopFocus(); vm.chooseTarget(null); vm.setShuffleTowardGoalPref(false); vm.setTutorCollapsedPref(false); vm.setGroupHandPref(false) }
     }
 
+    @Test fun guidedTutor() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.setGuidedPref(true); vm.setGuideSpeaksPref(false); vm.newGame(); vm.startPanel = false }
+        fun waitForPick(): Boolean {
+            var guard = 0
+            while (guard++ < 3000) {
+                rule.waitForIdle()
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+                val st = vm.game!!.state
+                if (st.phase == Phase.DISCARD && st.turn == HUMAN && vm.guideSay?.kind == GuideSay.Kind.PICK) return true
+                if (st.phase == Phase.HAND_END) { rule.runOnUiThread { vm.nextHand(); vm.startPanel = false } }
+                else if (HUMAN in vm.game!!.actors() && st.phase == Phase.RESPOND && vm.guideSay != null) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+            }
+            return false
+        }
+        assertTrue("the guide speaks on our turn", waitForPick())
+        assertEquals("the guide selected its tile", vm.guidePick, vm.selectedTile)
+        println("GUIDE PICK ${vm.guideSay?.text} | ${vm.guideSay?.look}")
+        rule.onNodeWithTag("guide-bubble").assertExists()
+        shot("70-guide-pick")
+        // choose something else: the guide compares
+        val other = vm.game!!.state.players[HUMAN].hand.first { it != vm.guidePick }
+        rule.runOnUiThread { vm.tapTile(other) }
+        assertEquals(GuideSay.Kind.COMPARE, vm.guideSay?.kind)
+        println("GUIDE COMPARE ${vm.guideSay?.text}")
+        shot("71-guide-compare")
+        // tap it again: discarded, the bubble goes away
+        val before = vm.game!!.state.players[HUMAN].discards.size
+        rule.runOnUiThread { vm.tapTile(other) }
+        assertEquals(before + 1, vm.game!!.state.players[HUMAN].discards.size)
+        // with a goal, the guide follows it
+        rule.runOnUiThread { vm.chooseTarget(mahjong.engine.Yaku.TANYAO.english) }
+        assertTrue("the guide speaks again", waitForPick())
+        println("GUIDE GOAL ${vm.guideSay?.text}")
+        shot("72-guide-goal")
+        rule.runOnUiThread { vm.chooseTarget(null); vm.setGuidedPref(false) }
+    }
+
     @Test fun widget() {
         val ctx = rule.activity
         val parent = android.widget.FrameLayout(ctx)

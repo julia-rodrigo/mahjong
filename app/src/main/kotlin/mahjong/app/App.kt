@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +122,21 @@ fun SettingsBlock(vm: GameViewModel) {
         "With a limit, the game passes for you when time runs out, as in a real game. It never passes on a winning tile, and there is no limit while the tutor is on Full guidance.",
         color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
     )
+    SectionLabel("GUIDED TUTOR")
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Tutor picks my tile and talks me through it", color = Palette.Ink, fontSize = 15.sp)
+            Text("On your turn the tutor selects a tile (following your goal), says why and where to look. Pick another tile and it explains the difference. Tap a tile twice to discard.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.guided, vm::setGuidedPref, modifier = Modifier.testTag("guided-switch"))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Tutor speaks out loud", color = Palette.Ink, fontSize = 15.sp)
+            Text("Reads the speech bubble aloud with your phone's voice. Tap 🔊 on the bubble to mute it any time.", color = Palette.InkDim, fontSize = 13.sp)
+        }
+        Switch(vm.guideSpeaks, vm::setGuideSpeaksPref, enabled = vm.guided)
+    }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Show my possible hands at the start", color = Palette.Ink, fontSize = 15.sp)

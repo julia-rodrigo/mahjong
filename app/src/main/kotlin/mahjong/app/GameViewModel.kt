@@ -450,6 +450,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             val info = withContext(Dispatchers.Default) { runCatching { CoachInfo.compute(copy, tgt) }.getOrNull() } ?: return@launch
             if (version != v) return@launch
             coach = info
+            guideTurn(info)
             val notes = ArrayList<String>()
             prevMode?.let { pm -> Coach.modeChangeNote(pm, info.mode, st, HUMAN, info.shanten, PLAYER_NAMES)?.let { notes.add(it) } }
             val fam = info.plans.firstOrNull()?.family
@@ -797,9 +798,82 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         undoneLabel = null
         eventMark = g.state.events.size
         doAct(g, HUMAN, a, humanThought(g, a))
+        guideSay = null; guidePick = -1
         resetTurnUi()
         changed()
         runAi()
+    }
+
+    // ----- the guided tutor: it picks your tile, says why, and talks you through other choices -----
+
+    /** Guided tutor: on your turn it selects a tile for you and explains it in a speech bubble. */
+    var guided by mutableStateOf(prefs.getBoolean("guided", false))
+        private set
+    fun setGuidedPref(v: Boolean) {
+        guided = v; prefs.edit().putBoolean("guided", v).apply()
+        if (!v) { guideSay = null; tts?.stop() } else { guideKey = ""; coach?.let { guideTurn(it) } }
+    }
+    /** The guide reads what it says out loud. */
+    var guideSpeaks by mutableStateOf(prefs.getBoolean("guideSpeaks", true))
+        private set
+    fun setGuideSpeaksPref(v: Boolean) {
+        guideSpeaks = v; prefs.edit().putBoolean("guideSpeaks", v).apply()
+        if (!v) tts?.stop() else guideSay?.let { speak(it.spoken) }
+    }
+    /** What the guide is saying right now (null: no bubble). */
+    var guideSay by mutableStateOf<GuideSay?>(null)
+    /** The tile the guide picked this turn. */
+    var guidePick by mutableIntStateOf(-1)
+        private set
+    private var guideKey = ""
+
+    private fun guideTurn(info: CoachInfo) {
+        if (!guided || tutorLevel == TutorLevel.OFF || autoPlay) return
+        val g = game ?: return
+        val st = g.state
+        val key = "${st.handSerial}|${st.events.size}|${st.phase}|$target"
+        if (key == guideKey) return
+        guideKey = key
+        val adv = advice()
+        val say = runCatching { Guide.onTurn(st, info, adv, target) }.getOrNull() ?: return
+        guidePick = if (say.kind == GuideSay.Kind.PICK) say.tile else -1
+        if (guidePick >= 0) selectedTile = guidePick
+        guideSay = say
+        speak(say.spoken)
+    }
+
+    private fun guideOnSelect(tile: Int) {
+        if (!guided || guidePick < 0) return
+        val info = coach ?: return
+        val g = game ?: return
+        val say = runCatching { Guide.onSelect(g.state, info, guidePick, tile, target) }.getOrNull() ?: return
+        guideSay = say
+        speak(say.spoken)
+    }
+
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
+
+    /** Reads [text] out loud with the phone's voice, when the guide's voice is on. */
+    private fun speak(text: String) {
+        if (!guideSpeaks) return
+        val engine = tts ?: runCatching {
+            android.speech.tts.TextToSpeech(getApplication()) { status ->
+                ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+                if (ttsReady) {
+                    runCatching { tts?.language = java.util.Locale.US }
+                    pendingSpeech?.let { tts?.speak(it, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "guide") }
+                    pendingSpeech = null
+                }
+            }
+        }.getOrNull()?.also { tts = it } ?: return
+        if (ttsReady) engine.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "guide") else pendingSpeech = text
+    }
+
+    override fun onCleared() {
+        runCatching { tts?.shutdown() }
+        super.onCleared()
     }
 
     /** Tap on a tile in the player's hand: first tap selects, second tap discards. */
@@ -810,7 +884,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (wanted !in acts) return
         // In riichi the drawn tile is the only possible discard, so one tap is enough.
         val locked = g.state.players[HUMAN].riichi && acts.count { it is Action.Discard } == 1
-        if (selectedTile == tile || locked) humanAct(wanted) else selectedTile = tile
+        if (selectedTile == tile || locked) humanAct(wanted) else { selectedTile = tile; guideOnSelect(tile) }
     }
 
     fun nextHand() {
