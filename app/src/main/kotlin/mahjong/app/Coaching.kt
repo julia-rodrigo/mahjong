@@ -26,6 +26,8 @@ class CoachInfo(
     val values: List<WaitValue>,
     /** Advice for reaching the hand the player chose, if any. */
     val target: mahjong.engine.GoalAdvice? = null,
+    /** On your turn: what your hand would be worth after each possible discard. */
+    val worths: Map<Int, DiscardWorth> = emptyMap(),
 ) {
     companion object {
         fun compute(g: Game, target: String? = null): CoachInfo {
@@ -58,7 +60,8 @@ class CoachInfo(
             }
             val values = if (shanten == 0 && handOk) Reader.waitValues(g, HUMAN, counts, pl.melds) else emptyList()
             val tAdvice = if (target != null && !pl.riichi) runCatching { mahjong.engine.Goals.advise(g, HUMAN, target) }.getOrNull() else null
-            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger, values, tAdvice)
+            val worths = if (myTurn && !pl.riichi) runCatching { DiscardWorth.all(g) }.getOrDefault(emptyMap()) else emptyMap()
+            return CoachInfo(plans, rows, summary, safety, mode, shanten, danger, values, tAdvice, worths)
         }
     }
 }
@@ -174,6 +177,38 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
                 "${plan.label}${if (plan.needsRiichi) " (with riichi)" else ""} · ${plan.han} han · $away more tile${if (away == 1) "" else "s"} to win",
                 false,
             )
+        }
+    }
+}
+
+/** What the hand is worth after discarding [tile]: exact when it leaves you ready, estimated otherwise. */
+class DiscardWorth(val tile: Int, val points: Int?, val exact: Boolean, val label: String, val away: Int) {
+    /** "≈ 8,000 pts", "3,900 pts" or "no yaku". */
+    val text: String get() = points?.let { (if (exact) "" else "≈ ") + fmt(it) + " pts" } ?: "no yaku"
+
+    companion object {
+        /** For each tile you could discard now, what the hand would be worth afterwards. */
+        fun all(g: Game): Map<Int, DiscardWorth> {
+            val st = g.state
+            val pl = st.players[HUMAN]
+            val counts = pl.counts()
+            if (counts.sum() + pl.melds.size * 3 != 14) return emptyMap()
+            val dealer = st.dealer == HUMAN
+            val out = LinkedHashMap<Int, DiscardWorth>()
+            for (k in counts.indices) {
+                if (counts[k] == 0) continue
+                val c = counts.copyOf().also { it[k]-- }
+                val sh = Shanten.shanten(c, pl.melds.size)
+                out[k] = if (sh == 0) {
+                    val vals = Reader.waitValues(g, HUMAN, c, pl.melds)
+                    val best = vals.filter { (it.ron ?: it.tsumo) != null }.maxByOrNull { it.ron ?: it.tsumo ?: 0 }
+                    DiscardWorth(k, best?.let { it.ron ?: it.tsumo }, true, best?.desc ?: "no yaku", 0)
+                } else {
+                    val plan = Planner.plans(g, HUMAN, c, pl.melds, 1).firstOrNull()
+                    DiscardWorth(k, plan?.let { HandWorth.estimate(it.han, dealer) }, false, plan?.label ?: "", sh)
+                }
+            }
+            return out
         }
     }
 }

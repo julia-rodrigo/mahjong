@@ -93,7 +93,25 @@ object Guide {
         }
         if (rec is Action.Riichi && rec.tile == pick) text.append(" This makes you ready: tap Riichi first if you want to declare it.")
         if (row != null) text.append(" After it you are ${away(row.shanten)}, with ${row.ukeire} useful tiles left (next draw helps ${pct(row.chance)}).")
+        pointsNote(info, pick)?.let { text.append(" ").append(it) }
         return GuideSay(text.toString().trim(), lookAt(st, info, pick), pick, GuideSay.Kind.PICK)
+    }
+
+    /** What the pick is worth in points, and a warning when another discard would pay clearly more. */
+    private fun pointsNote(info: CoachInfo, pick: Int): String? {
+        val pw = info.worths[pick] ?: return null
+        val sb = StringBuilder("💰 Discarding ${Tiles.name(pick)}: your hand is worth ${pw.text}")
+        val richer = info.worths.values.filter { it.tile != pick && (it.points ?: 0) >= (pw.points ?: 0) + 1000 }.maxByOrNull { it.points ?: 0 }
+        if (richer == null) { sb.append(if (pw.points != null) ", the most of any discard." else "."); return sb.toString() }
+        sb.append(". ⚠ Discarding ${Tiles.name(richer.tile)} would make it ${richer.text} (+${fmt((richer.points ?: 0) - (pw.points ?: 0))})")
+        val pr = info.rows.firstOrNull { it.tile == pick }
+        val rr = info.rows.firstOrNull { it.tile == richer.tile }
+        if (pr != null && rr != null) sb.append(when {
+            rr.shanten > pr.shanten -> ", but it puts you ${away(rr.shanten)} instead of ${away(pr.shanten)}."
+            rr.ukeire < pr.ukeire -> ", but with fewer useful tiles (${rr.ukeire} instead of ${pr.ukeire})."
+            else -> "."
+        }) else sb.append(".")
+        return sb.toString()
     }
 
     /** Where on the screen to look for the reason behind the pick. */
@@ -138,6 +156,19 @@ object Guide {
         val tg = info.target
         if (goal != null && tg != null && tg.tile == pick && cr != null && pr != null && cr.shanten <= pr.shanten && cr.ukeire >= pr.ukeire)
             text.append("I chose $p because it keeps $goal on track; $c may give that up. ")
+        val cw = info.worths[chosen]
+        val pw = info.worths[pick]
+        if (cw != null && pw != null) {
+            val a = cw.points
+            val b = pw.points
+            when {
+                a == null && b != null -> text.append("⚠ Points: after $c your hand has no yaku to score with, while $p keeps ${pw.text}. ")
+                a != null && b == null -> text.append("Points: $c gives a hand worth ${cw.text}; after $p it has no yaku yet. ")
+                a != null && b != null && a < b -> text.append("⚠ Points: $c makes your hand worth ${cw.text} instead of ${pw.text}: ${fmt(b - a)} less. ")
+                a != null && b != null && a > b -> text.append("Points: $c would raise your hand to ${cw.text} instead of ${pw.text} (+${fmt(a - b)}), but see above. ")
+                a != null -> text.append("Points: the same, ${cw.text} either way. ")
+            }
+        }
         text.append("Tap $c again to discard it anyway, or tap $p to go with my pick.")
         return GuideSay(text.toString(), null, chosen, GuideSay.Kind.COMPARE)
     }

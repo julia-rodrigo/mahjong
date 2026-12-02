@@ -87,6 +87,8 @@ Later versions install over the old one and keep your saved game.
 - Guided tutor (setting): on your turn the tutor 🦉 picks your tile (following your goal), says
   why and where to look, in a speech bubble at the top and out loud. Pick another tile and it
   explains how that compares; tap a tile twice to discard.
+- Points per discard: select a tile and the 💰 line shows what your hand is worth after
+  discarding it, and how much more or less that is than the tutor's pick (⚠ in red when lower).
 - 💰 Under your hand: what it is worth in points right now (exact when ready, an estimate of
   the closest winning hand otherwise), updated after every draw, discard and call.
 - How many tiles from ready you are, shown next to "Your hand" (sorted or grouped) and for

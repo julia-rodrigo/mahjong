@@ -482,6 +482,38 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
 /** Under your tiles: what your hand is worth in points right now. Changes with every draw, discard and call. */
 @Composable
 private fun HandWorthLine(vm: GameViewModel, score: Int) {
+    // A tile is selected on your turn: show what discarding it does to the points.
+    val worths = vm.coach?.worths.orEmpty()
+    val sel = vm.selectedTile
+    val sw = worths[sel]
+    if (sw != null) {
+        val base = vm.guidePick.takeIf { it >= 0 && it != sel } ?: vm.advice()?.recommended.let { r -> when (r) { is mahjong.engine.Action.Discard -> r.tile; is mahjong.engine.Action.Riichi -> r.tile; else -> -1 } }.takeIf { it != sel }
+        val bw = base?.let { worths[it] }
+        val diff = if (sw.points != null && bw?.points != null) sw.points - bw.points else null
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp).clip(RoundedCornerShape(10.dp))
+                .background(Palette.Panel).border(1.dp, when { diff == null -> Palette.Gold; diff < 0 -> Palette.Bad; diff > 0 -> Palette.Good; else -> Palette.Gold }, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp).testTag("discard-worth"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("💰", fontSize = 16.sp)
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append("If you discard ${Tiles.name(sel)}:  ")
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Gold, fontWeight = FontWeight.Black)) { append(sw.text) }
+                        if (diff != null && bw != null && base != null) withStyle(androidx.compose.ui.text.SpanStyle(color = if (diff < 0) Palette.Bad else if (diff > 0) Palette.Good else Palette.InkDim)) {
+                            append(when { diff < 0 -> "  ⚠ −${fmt(-diff)} vs ${Tiles.name(base)}"; diff > 0 -> "  +${fmt(diff)} vs ${Tiles.name(base)}"; else -> "  same as ${Tiles.name(base)}" })
+                        } else if (base == null) withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Good)) { append("  (tutor's pick)") }
+                    },
+                    color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Text((if (sw.away <= 0) "ready · " else "${sw.away} from ready · ") + sw.label, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     val w = vm.handNow?.value
     Row(
         Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp).clip(RoundedCornerShape(10.dp))

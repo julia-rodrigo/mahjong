@@ -505,6 +505,10 @@ class ScreenshotTest {
         val other = vm.game!!.state.players[HUMAN].hand.first { it != vm.guidePick }
         rule.runOnUiThread { vm.tapTile(other) }
         assertEquals(GuideSay.Kind.COMPARE, vm.guideSay?.kind)
+        rule.waitForIdle()
+        rule.onNodeWithTag("discard-worth").assertExists()
+        assertTrue("points per discard", vm.coach!!.worths.isNotEmpty())
+        println("WORTHS " + vm.coach!!.worths.values.joinToString { "${mahjong.engine.Tiles.name(it.tile)}=${it.text}" })
         println("GUIDE COMPARE ${vm.guideSay?.text}")
         shot("71-guide-compare")
         // tap it again: discarded, the bubble goes away
