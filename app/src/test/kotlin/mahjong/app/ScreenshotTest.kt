@@ -513,6 +513,14 @@ class ScreenshotTest {
         assertEquals(GuideSay.Kind.COMPARE, vm.guideSay?.kind)
         rule.waitForIdle()
         rule.onNodeWithTag("discard-worth").assertExists()
+        // 🔮 every discard and its points; tapping a row selects that tile
+        rule.onNodeWithTag("what-if").performClick()
+        shot("79-what-if")
+        val alt = vm.coach!!.worths.keys.first { it != other }
+        rule.onNodeWithTag("what-if-$alt").performScrollTo().performClick()
+        assertEquals(alt, vm.selectedTile)
+        rule.runOnUiThread { vm.tapTile(other) }
+        rule.waitForIdle()
         assertTrue("points per discard", vm.coach!!.worths.isNotEmpty())
         println("WORTHS " + vm.coach!!.worths.values.joinToString { "${mahjong.engine.Tiles.name(it.tile)}=${it.text}" })
         for (w in vm.coach!!.worths.values) w.recipe?.let { assertEquals("recipe adds up for ${w.tile}", w.points, it.total) }

@@ -518,6 +518,7 @@ private fun HandWorthLine(vm: GameViewModel, score: Int) {
                 Text((if (sw.away <= 0) "ready · " else "${sw.away} from ready · ") + sw.label, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
+            WhatIfButton(vm)
             sw.recipe?.let { RecipeButton(vm, it, "If you discard ${Tiles.name(sel)}") }
         }
         return
@@ -547,8 +548,67 @@ private fun HandWorthLine(vm: GameViewModel, score: Int) {
                 Text(w.detail, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
+        WhatIfButton(vm)
         w?.recipe?.let { RecipeButton(vm, it, w.title) }
     }
+}
+
+/** 🔮: on your turn, every tile you could discard and what your hand would be worth afterwards. */
+@Composable
+private fun WhatIfButton(vm: GameViewModel) {
+    if (vm.coach?.worths.isNullOrEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Text("🔮 All", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("what-if").padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
+        .background(Palette.FeltLight).clickable { open = true }.padding(horizontal = 8.dp, vertical = 4.dp))
+    if (open) WhatIfDialog(vm) { open = false }
+}
+
+@Composable
+fun WhatIfDialog(vm: GameViewModel, onClose: () -> Unit) {
+    val worths = vm.coach?.worths.orEmpty()
+    val now = vm.handNow?.value?.points
+    val pick = vm.guidePick.takeIf { it >= 0 } ?: vm.advice()?.recommended.let { r -> when (r) { is mahjong.engine.Action.Discard -> r.tile; is mahjong.engine.Action.Riichi -> r.tile; else -> -1 } }
+    // Best first: ready hands, then fewer tiles from ready, then more points.
+    val rows = worths.values.sortedWith(compareBy<DiscardWorth>({ maxOf(it.away, 0) }, { -(it.points ?: -1) }))
+    val base = worths[pick]?.points
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose, Modifier.testTag("what-if-close")) { Text("Close") } },
+        title = { Text("🔮 What if I discard…") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Each tile you could throw away, and what your hand would be worth after it. " +
+                    "\"≈\" is an estimate: you still need tiles. + and − compare with the tutor's pick ★. Best first: closest to ready, then most points. Tap a row to select that tile, then tap the tile again to discard it.",
+                    color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+                now?.let { Text("Right now: ≈ ${fmt(it)} pts", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+                for (w in rows) {
+                    val sel = w.tile == vm.selectedTile
+                    val diff = if (w.points != null && base != null && w.tile != pick) w.points - base else null
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) Palette.FeltLight else Palette.Panel)
+                            .border(1.dp, if (w.tile == pick) Palette.Good else Color.Transparent, RoundedCornerShape(10.dp))
+                            .clickable { vm.selectedTile = w.tile; onClose() }.padding(horizontal = 8.dp, vertical = 5.dp).testTag("what-if-${w.tile}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TileView(w.tile, 26.dp, labels = vm.labels)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    withStyle(androidx.compose.ui.text.SpanStyle(color = if (w.points == null) Palette.Bad else Palette.Gold, fontWeight = FontWeight.Black)) { append(w.text) }
+                                    if (diff != null && diff != 0) withStyle(androidx.compose.ui.text.SpanStyle(color = if (diff < 0) Palette.Bad else Palette.Good)) { append(if (diff < 0) "  −${fmt(-diff)}" else "  +${fmt(diff)}") }
+                                    if (w.tile == pick) withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Good)) { append("  ★ tutor's pick") }
+                                },
+                                fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text((if (w.away <= 0) "ready" else "${w.away} from ready") + (if (w.label.isNotBlank()) " · ${w.label}" else ""),
+                                color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** 🧮: opens how the points are formed. */
