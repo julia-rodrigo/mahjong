@@ -12,8 +12,8 @@ android {
         applicationId = "app.riichitutor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "3.10"
+        versionCode = 41
+        versionName = "3.10.1"
     }
 
     signingConfigs {

@@ -33,6 +33,7 @@ import mahjong.engine.Tiles
 import mahjong.engine.GameEvent
 import mahjong.engine.MeldType
 import mahjong.engine.Shanten
+import mahjong.engine.Analysis
 import java.io.File
 
 enum class TutorLevel(val title: String, val blurb: String) {
@@ -427,6 +428,51 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         saveNow()
         refreshCoach()
         refreshHandNow()
+        checkNoYakuWin()
+    }
+
+    /** Tests change the table by hand, then ask the screen to catch up. */
+    internal fun refreshForTest() = changed()
+
+    private var noYakuKey = ""
+
+    /**
+     * Your tiles form four sets and a pair, but there is no Tsumo or Ron button: explain why
+     * (no yaku, or furiten) instead of leaving you wondering. Shown whatever the hint setting.
+     */
+    private fun checkNoYakuWin() {
+        if (tutorLevel == TutorLevel.OFF) return
+        val g = game ?: return
+        val st = g.state
+        if (HUMAN !in g.actors()) return
+        val pl = st.players[HUMAN]
+        val acts = g.legalActions(HUMAN)
+        val c = pl.counts()
+        val ron = st.phase == Phase.RESPOND && st.lastDiscard >= 0 && st.lastDiscarder != HUMAN
+        val tile = when {
+            st.phase == Phase.DISCARD && st.turn == HUMAN && pl.drawn >= 0 && Action.Tsumo !in acts && Shanten.isComplete(c, pl.melds.size) -> pl.drawn
+            ron && Action.Ron !in acts && Shanten.isComplete(c.copyOf().also { it[st.lastDiscard]++ }, pl.melds.size) -> st.lastDiscard
+            else -> return
+        }
+        val key = "${st.handSerial}|${st.events.size}"
+        if (key == noYakuKey) return
+        noYakuKey = key
+        val furiten = ron && runCatching { g.isFuriten(HUMAN, listOf(tile)) }.getOrDefault(false)
+        val open = !pl.isClosed
+        val threats = Analysis.threats(st, HUMAN)
+        val body = StringBuilder()
+        if (furiten) {
+            body.append("${Tiles.name(tile)} would complete your four sets and a pair, but you are furiten: one of your winning tiles is already in your own discards, so you may not win on someone else's discard. You can still win if you draw a winning tile yourself (Tsumo).")
+        } else {
+            body.append("${if (ron) "With ${PLAYER_NAMES[st.lastDiscarder]}'s ${Tiles.name(tile)}" else "With the ${Tiles.name(tile)} you drew"}, your tiles make four sets and a pair. But that is not enough: a winning hand also needs a yaku, a scoring pattern. This one has none, so the game does not offer ${if (ron) "Ron" else "Tsumo"}. ")
+            if (open) body.append("Because you called pon or chi, your hand is open: riichi and \"win by self-draw\" (Menzen Tsumo) only count for closed hands. ")
+            body.append("Yaku that also work in an open hand: a triplet of dragons, a triplet of your seat or the round wind, all simples (only 2 to 8), one suit (with or without honors), or all triplets. ")
+            body.append(if (open) "Next time, call pon or chi only when it gives you one of those." else "With a closed hand, declaring riichi when you are one tile away gives you a yaku.")
+        }
+        if (threats.isNotEmpty()) body.append(" Right now ${threats.joinToString(" and ") { PLAYER_NAMES[it] }} ${if (threats.size == 1) "is" else "are"} in riichi: play safe tiles rather than chasing this hand.")
+        notice = Banner(noticeId++, HUMAN, if (furiten) "Complete, but furiten" else "Complete shape, but no yaku", body.toString(),
+            "Your tiles:", pl.hand.sorted() + (if (ron) listOf(tile) else emptyList()), Palette.Warn)
+        scheduleNoticeEnd(noticeId - 1)
     }
 
     /** Starts the background analysis when it is the player's decision. */

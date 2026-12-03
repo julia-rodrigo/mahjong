@@ -595,6 +595,38 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.animations = false }
     }
 
+    /** The hand from a player's screenshot: 111m 345m 33m + pon 222m + chi 678p. Complete shape, no yaku. */
+    @Test fun completeButNoYaku() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame(); vm.startPanel = false }
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        rule.runOnUiThread {
+            val st = vm.game!!.state
+            val pl = st.players[HUMAN]
+            val tiles = Tiles.parse("1113453m3m")
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = tiles.last()
+            pl.melds.clear()
+            pl.melds.add(mahjong.engine.Meld(mahjong.engine.MeldType.PON, Tiles.parse("222m"), Tiles.parse("2m")[0], 1))
+            pl.melds.add(mahjong.engine.Meld(mahjong.engine.MeldType.CHI, Tiles.parse("678p"), Tiles.parse("8p")[0], 3))
+            st.callsMade = true
+            vm.dismissNotice()
+            vm.refreshForTest()
+        }
+        rule.waitForIdle()
+        val acts = vm.game!!.legalActions(HUMAN)
+        assertFalse("no Tsumo: the hand has no yaku", Action.Tsumo in acts)
+        println("NOYAKU ${vm.notice?.title}: ${vm.notice?.body}")
+        assertEquals("Complete shape, but no yaku", vm.notice?.title)
+        shot("78-no-yaku")
+    }
+
     @Test fun widget() {
         val ctx = rule.activity
         val parent = android.widget.FrameLayout(ctx)
