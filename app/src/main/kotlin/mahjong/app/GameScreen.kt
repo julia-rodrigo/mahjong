@@ -105,7 +105,7 @@ fun GameScreen(vm: GameViewModel) {
                 else -> TutorPanel(vm, g, v, advice, shown, Modifier.weight(1f))
             }
             // Before the first discard, the shuffle controls stay in view even with the starting panel closed.
-            if (!vm.startPanel && notice == null && vm.canReshuffle) key(v) { ShuffleBar(vm, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), withButton = true) }
+            if (!vm.startPanel && notice == null && vm.canReshuffle && vm.shuffleTools) key(v) { ShuffleBar(vm, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), withButton = true) }
             key(v) { ActionBar(vm, g, advice, shown) }
             // With the hints folded away, the spare height is shared around the table.
             Box(Modifier.fillMaxWidth().then(if (vm.tutorCollapsed) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
@@ -165,7 +165,7 @@ private fun UndoPreviousDialog(vm: GameViewModel, handName: String) {
  */
 @Composable
 fun ShuffleBar(vm: GameViewModel, modifier: Modifier = Modifier, withButton: Boolean, showReady: Boolean = true) {
-    if (!vm.canReshuffle) return
+    if (!vm.canReshuffle || !vm.shuffleTools) return
     @Composable fun chip(text: String, tag: String, enabled: Boolean = true, on: Boolean = false, click: () -> Unit) =
         Text(text, color = if (!enabled) Palette.InkDim.copy(alpha = .45f) else if (on) Palette.OnGold else Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.testTag(tag).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.Gold else Palette.FeltLight)

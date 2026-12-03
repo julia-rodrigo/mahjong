@@ -707,7 +707,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** "N tiles from ready" next to "Your hand". */
     var showReady by mutableStateOf(prefs.getBoolean("xReady", false)); private set
     fun setShowReadyPref(v: Boolean) { showReady = v; prefs.edit().putBoolean("xReady", v).apply() }
-    /** Reshuffle before the first discard, with deal history and shuffling toward a goal. */
+    /** Extra shuffle tools: deal history (first, previous, next) and shuffling toward a goal. The plain Reshuffle button is always there. */
     var shuffleTools by mutableStateOf(prefs.getBoolean("xShuffle", false)); private set
     fun setShuffleToolsPref(v: Boolean) { shuffleTools = v; prefs.edit().putBoolean("xShuffle", v).apply() }
     /** A notice each time a kan opens a new bonus tile. */
@@ -721,9 +721,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         setShowWorthPref(v); setShowReadyPref(v); setShuffleToolsPref(v); setDoraNoticePref(v); setGuidedPref(v)
     }
 
-    /** True while nobody has discarded yet in this hand, so it can still be dealt again (with the reshuffle extra on). */
+    /** True while nobody has discarded yet in this hand, so it can still be dealt again. Always on, like the classic game. */
     val canReshuffle: Boolean
-        get() = shuffleTools && game?.state?.let { st -> st.phase == Phase.DISCARD && st.players.all { it.discards.isEmpty() && it.melds.isEmpty() } } == true
+        get() = game?.state?.let { st -> st.phase == Phase.DISCARD && st.players.all { it.discards.isEmpty() && it.melds.isEmpty() } } == true
     /** How many times this hand has been dealt again. */
     var reshuffles by mutableIntStateOf(0)
         private set
@@ -739,7 +739,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (deals.isEmpty()) { deals.add(packState(g.state)); dealAway.add(tilesFromReady(g.state)) }
         dropDealSnapshot(g)
         val goal = target
-        if (shuffleTowardGoal && goal != null && focus == null) g.dealToward(40) { mahjong.engine.Goals.dealScore(goal, it, HUMAN) }
+        if (shuffleTools && shuffleTowardGoal && goal != null && focus == null) g.dealToward(40) { mahjong.engine.Goals.dealScore(goal, it, HUMAN) }
         else g.startHand()
         deals.add(packState(g.state))
         dealAway.add(tilesFromReady(g.state))

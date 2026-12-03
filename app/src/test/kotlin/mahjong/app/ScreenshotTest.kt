@@ -543,8 +543,9 @@ class ScreenshotTest {
         while (vm.handNow == null && wh++ < 200) { Thread.sleep(5); rule.waitForIdle() }
         rule.waitForIdle()
         assertFalse(vm.allExtras)
-        assertFalse("no reshuffle in the classic game", vm.canReshuffle)
-        rule.onAllNodesWithTag("reshuffle").assertCountEquals(0)
+        assertTrue("the plain reshuffle is always there", vm.canReshuffle)
+        rule.onAllNodesWithTag("reshuffle").assertCountEquals(1)
+        rule.onAllNodesWithTag("shuffle-goal").assertCountEquals(0)
         rule.onAllNodesWithTag("hand-worth").assertCountEquals(0)
         shot("74-classic-start")
         rule.runOnUiThread { vm.startPanel = false }

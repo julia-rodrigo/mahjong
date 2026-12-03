@@ -136,7 +136,7 @@ fun SettingsBlock(vm: GameViewModel) {
     extra("All extras", "Turn every extra below on or off.", vm.allExtras, "extras-all") { vm.setAllExtras(it) }
     extra("💰 Points under my hand", "What your hand is worth, and what each discard does to it. 🧮 shows how the points are formed.", vm.showWorth, "extra-worth", set = vm::setShowWorthPref)
     extra("Tiles from ready", "\"Your hand · 2 tiles from ready\" above your tiles, updated every move.", vm.showReady, "extra-ready", set = vm::setShowReadyPref)
-    extra("🔀 Reshuffle at the start", "Deal your hand again before the first discard, go back to earlier deals, and shuffle toward your goal.", vm.shuffleTools, "extra-shuffle", set = vm::setShuffleToolsPref)
+    extra("🔀 Shuffle tools", "The 🔀 Reshuffle button is always on the starting panel. This adds going back to earlier deals (first, previous, next) and shuffling toward your goal.", vm.shuffleTools, "extra-shuffle", set = vm::setShuffleToolsPref)
     extra("New bonus tile notice", "A notice each time a kan opens a new dora indicator.", vm.doraNotice, "extra-dora", set = vm::setDoraNoticePref)
     extra("🦉 Guided tutor", "On your turn the tutor selects a tile (following your goal), says why and where to look. Pick another tile and it explains the difference. Tap a tile twice to discard.", vm.guided, "guided-switch", set = vm::setGuidedPref)
     extra("Tutor speaks out loud", "Reads the guided tutor's speech bubble aloud. Tap 🔊 on the bubble to mute it any time.", vm.guideSpeaks, "extra-voice", enabled = vm.guided, set = vm::setGuideSpeaksPref)
