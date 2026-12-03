@@ -636,6 +636,34 @@ class ScreenshotTest {
         shot("78-no-yaku")
     }
 
+    @Test fun furitenLabelAndSmallHint() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.tutorLevel = TutorLevel.HINTS; vm.newGame(); vm.startPanel = false }
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        rule.runOnUiThread {
+            val pl = vm.game!!.state.players[HUMAN]
+            // waiting on 1-pin or 4-pin, with 1-pin in our own discards
+            val tiles = Tiles.parse("678m789p66s23p2p") + listOf(Tiles.NORTH, Tiles.NORTH, Tiles.NORTH)
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = Tiles.parse("2p")[0]
+            pl.melds.clear()
+            pl.discards.add(0, mahjong.engine.DiscardInfo(Tiles.parse("1p")[0], false, false))
+            vm.dismissNotice()
+            vm.refreshForTest()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("FURITEN", substring = true).assertExists()
+        rule.onNodeWithTag("hint").assertExists()
+        shot("80-furiten-small-hint")
+        rule.runOnUiThread { vm.tutorLevel = TutorLevel.FULL }
+    }
+
     @Test fun widget() {
         val ctx = rule.activity
         val parent = android.widget.FrameLayout(ctx)

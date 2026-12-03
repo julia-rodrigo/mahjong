@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -399,12 +401,22 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
     Column(Modifier.fillMaxWidth().background(Palette.FeltDark).padding(top = 4.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val wind = st.seatWind(HUMAN) - Tiles.EAST
+            // Ready, but a winning tile is in your own discards: you can only win by drawing it yourself.
+            val furiten = vm.tutorLevel != TutorLevel.OFF && remember(st.events.size, hand.toList(), pl.discards.size) {
+                runCatching {
+                    val c = pl.counts().copyOf()
+                    if ((c.sum() + pl.melds.size * 3) == 14) { if (pl.drawn < 0) return@runCatching false; c[pl.drawn]-- }
+                    val w = mahjong.engine.Shanten.waits(c, pl.melds.size)
+                    w.isNotEmpty() && vm.game!!.isFuriten(HUMAN, w)
+                }.getOrDefault(false)
+            }
             // One line that shortens itself, so the Sorted/Group button keeps its shape.
             val ready = vm.handNow?.takeIf { vm.tutorLevel != TutorLevel.OFF && vm.showReady }?.let { hn -> readyShort(hn.shanten, hn.tiles == 14 && hn.readyDiscards.isNotEmpty()) }
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     append("Your hand · ${Tiles.WIND_NAMES[wind]}${if (wind == 0) " (dealer)" else ""}")
                     if (pl.riichi) withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Bad)) { append("  RIICHI") }
+                    if (furiten) withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Warn)) { append("  FURITEN") }
                     ready?.let { (t, c) -> withStyle(androidx.compose.ui.text.SpanStyle(color = c)) { append(" · $t") } }
                 },
                 color = if (acts.isNotEmpty()) Palette.Gold else Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -707,14 +719,14 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
         Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (buttons.isEmpty() && !canRiichi && !needHint) {
+        if (buttons.isEmpty() && !canRiichi) {
             val text = when {
                 acts.isNotEmpty() && g.state.players[HUMAN].riichi -> "In riichi: tap your drawn tile once to discard it"
                 acts.isNotEmpty() -> "Tap a tile in your hand to select it, tap again to discard"
                 g.state.phase == Phase.HAND_END || g.state.phase == Phase.GAME_END -> ""
                 else -> "Waiting for the other players…"
             }
-            Text(text, color = Palette.InkDim, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(text, color = Palette.InkDim, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
         }
         if (canRiichi) {
             BigButton(if (vm.riichiMode) "Cancel" else "Riichi", { vm.riichiMode = !vm.riichiMode; vm.selectedTile = -1 },
@@ -724,7 +736,12 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
             val text = if (timed && a == Action.Pass) "Pass ($left)" else label
             BigButton(text, { vm.humanAct(a) }, Modifier.weight(1f), color = color, textColor = Color.White, starred = shown?.recommended == a)
         }
-        if (needHint) BigButton("Hint", { vm.hintShown = true }, Modifier.weight(1f), color = Palette.Good)
+        // A small pill, so it doesn't take over the screen.
+        if (needHint) Button(
+            onClick = { vm.hintShown = true }, modifier = Modifier.height(38.dp).testTag("hint"),
+            shape = RoundedCornerShape(19.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.Good, contentColor = Palette.OnGold),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+        ) { Text("💡 Hint", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
     }
 }
 
