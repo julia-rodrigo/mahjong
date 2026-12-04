@@ -30,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +95,47 @@ private fun WinCard(vm: GameViewModel, g: Game, w: WinInfo, tile: Dp) {
     }
 }
 
+/**
+ * One player's line in "Where the points went": the old score first, then the change pops in
+ * and the score counts up (or down) to the new total.
+ */
+@Composable
+private fun ScoreRow(vm: GameViewModel, name: String, before: Int, delta: Int, after: Int, serial: Int, seat: Int, ura: Boolean) {
+    val animate = vm.animations && delta != 0
+    val shown = remember(serial, seat) { Animatable(if (animate) before.toFloat() else after.toFloat()) }
+    val pop = remember(serial, seat) { Animatable(if (animate) 0f else 1f) }
+    // Wait until nothing covers the results (the "Hand unlocked!" card), so you see the count.
+    val covered = vm.unlocks.isNotEmpty()
+    // If a card covered the results, the ura dora reveal already played underneath it.
+    val wasCovered = remember(serial, seat) { booleanArrayOf(false) }
+    if (covered) wasCovered[0] = true
+    LaunchedEffect(serial, seat, covered) {
+        if (!animate || covered || shown.value.toInt() == after) return@LaunchedEffect
+        // let the ura dora reveal above finish first
+        delay((if (ura && !wasCovered[0]) 2600L else 500L) + 250L * seat)
+        pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .45f, stiffness = 320f))
+        delay(250)
+        shown.animateTo(after.toFloat(), tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    val counting = shown.value.toInt() != after && delta != 0
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("score-$seat"), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Palette.Ink, fontSize = 15.sp)
+            if (delta != 0) Text("was ${fmt(before)}", color = Palette.InkDim, fontSize = 11.sp)
+        }
+        if (delta != 0) Text(
+            (if (delta > 0) "+" else "") + fmt(delta),
+            color = if (delta > 0) Palette.Good else Palette.Bad, fontSize = 16.sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(end = 12.dp).scale(pop.value.coerceAtLeast(0f)).alpha(pop.value.coerceIn(0f, 1f)),
+        )
+        Text(
+            fmt(shown.value.toInt()),
+            color = when { !counting -> Palette.Ink; delta > 0 -> Palette.Good; else -> Palette.Bad },
+            fontSize = if (counting) 18.sp else 15.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
 @Composable
 fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
     val st = g.state
@@ -103,6 +146,18 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
             Text(st.handName + if (r.isDraw) ": draw" else ": hand over", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
             if (r.wins.isNotEmpty()) Text("Saved to your winning hands collection.", color = Palette.InkDim, fontSize = 12.sp)
             if (r.wins.isNotEmpty()) key(st.handSerial) { DoraReveal(vm, g, minOf(tile * 1.5f, 34.dp)) }
+            Card {
+                Text("Where the points went", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                for (p in st.active) {
+                    ScoreRow(vm, PLAYER_NAMES[p], r.scoresBefore.getOrElse(p) { st.players[p].score - r.deltas[p] }, r.deltas[p], st.players[p].score, st.handSerial, p, r.uraIndicators.isNotEmpty())
+                    for (line in pointLines(st, p)) Text(line, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+                Text(
+                    if (r.dealerContinues) "${PLAYER_NAMES[st.dealer]} ${if (st.dealer == HUMAN) "stay" else "stays"} dealer and the repeat counter goes up."
+                    else "The deal passes to ${PLAYER_NAMES[(st.dealer + 1) % 4]}.",
+                    color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             for (win in r.wins) WinCard(vm, g, win, tile)
             if (r.isDraw) Card {
                 Text("Nobody won before the wall ran out.", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -117,26 +172,6 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
                 )
             }
             Card { EveryonesHands(vm, g, tile) }
-            Card {
-                Text("Where the points went", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                for (p in st.active) {
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        Text(PLAYER_NAMES[p], color = Palette.Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        val d = r.deltas[p]
-                        Text(
-                            if (d == 0) "" else (if (d > 0) "+" else "") + fmt(d),
-                            color = if (d > 0) Palette.Good else Palette.Bad, fontSize = 15.sp, modifier = Modifier.padding(end = 12.dp),
-                        )
-                        Text(fmt(st.players[p].score), color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    }
-                    for (line in pointLines(st, p)) Text(line, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-                Text(
-                    if (r.dealerContinues) "${PLAYER_NAMES[st.dealer]} ${if (st.dealer == HUMAN) "stay" else "stays"} dealer and the repeat counter goes up."
-                    else "The deal passes to ${PLAYER_NAMES[(st.dealer + 1) % 4]}.",
-                    color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-                )
-            }
             Spacer(Modifier.height(10.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

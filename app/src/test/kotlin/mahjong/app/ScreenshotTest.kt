@@ -616,9 +616,23 @@ class ScreenshotTest {
         assertTrue("unlocks after a win", vm.unlocks.isNotEmpty())
         rule.onNodeWithTag("unlock").assertExists()
         rule.onRoot().captureRoboImage("build/shots/93-unlocked.png")
+        // bring the scores into view (the count waits while the card covers them)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("score-0", useUnmergedTree = true).performScrollTo()
+        rule.mainClock.autoAdvance = false
         rule.runOnUiThread { vm.unlocks = emptyList() }
-        repeat(5) { rule.mainClock.advanceTimeBy(100) }
+        // once the card is closed, the scores count from the old totals to the new ones
+        for (f in 0 until 8) {
+            rule.onRoot().captureRoboImage("build/shots/ura-frames/score$f.png")
+            rule.mainClock.advanceTimeBy(300)
+        }
+        repeat(15) { rule.mainClock.advanceTimeBy(100) }
         rule.onRoot().captureRoboImage("build/shots/77-ura-revealed.png")
+        // the scores have finished counting up to the new totals
+        val me = vm.game!!.state.players[0].score
+        rule.onNodeWithTag("score-0", useUnmergedTree = true).assertExists()
+        assertTrue("score counted to $me", rule.onAllNodesWithText(fmt(me), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("old score shown", rule.onAllNodesWithText("was ${fmt(r.scoresBefore[0])}", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.mainClock.autoAdvance = true
         rule.runOnUiThread { vm.animations = false }
         // the win counts once in "My progress", even if the screen updates again
