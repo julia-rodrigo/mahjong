@@ -720,6 +720,45 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.resetBar() }
     }
 
+    @Test fun kanExplainsWorthAndDiscardStartsHand() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread {
+            vm.splashTip = null; vm.setDealTipsPref(true); vm.setStartWaitsPref(true); vm.aiDelay = 0; vm.animations = false
+            vm.setShowWorthPref(true); vm.setTutorPref(TutorLevel.FULL)
+            vm.newGame()
+        }
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (vm.startPanel && st.turn != HUMAN) rule.runOnUiThread { vm.startPanel = false }
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        // the hand from the question: four 6-pins, a kan on the first turn
+        rule.runOnUiThread {
+            val pl = vm.game!!.state.players[HUMAN]
+            val tiles = Tiles.parse("666p89m46p2m8p4s7s4p") + listOf(Tiles.WEST, Tiles.NORTH)
+            pl.hand.clear(); pl.hand.addAll(tiles.sorted()); pl.drawn = pl.hand.last()
+            vm.startPanel = true
+            vm.refreshForTest()
+        }
+        var w = 0
+        while (vm.handNow?.value == null && w++ < 300) { Thread.sleep(5); rule.waitForIdle() }
+        val sixPin = Tiles.parse("6p")[0]
+        rule.runOnUiThread { vm.humanAct(Action.ClosedKan(sixPin)) }
+        assertFalse("acting starts the hand", vm.startPanel)
+        w = 0
+        while (vm.worthNote == null && w++ < 400) { Thread.sleep(5); rule.waitForIdle() }
+        println("WORTH NOTE ${vm.worthNote} | ${vm.handNow?.value?.title} ${vm.handNow?.value?.points}")
+        rule.waitForIdle()
+        shot("96-kan-worth-note")
+        // and a discard right after works with no Start press
+        rule.runOnUiThread { vm.game!!.legalActions(HUMAN).firstOrNull { it is Action.Discard }?.let { vm.humanAct(it) } }
+        assertFalse(vm.startPanel)
+    }
+
     @Test fun progressScreen() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
         rule.runOnUiThread {

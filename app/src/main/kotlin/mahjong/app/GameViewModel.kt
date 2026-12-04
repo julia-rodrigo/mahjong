@@ -763,6 +763,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         loop?.cancel()
         notice = null
         startPanel = false
+        if (game?.state?.handSerial == worthSerial) markWorthBaseline()
         peekTable = false
         val st = json.decodeFromString(GameState.serializer(), unpack(snap.data))
         game = Game(st)
@@ -904,6 +905,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var handNow by mutableStateOf<HandNow?>(null)
         private set
     private var handNowKey = ""
+    /** "↑ +10,500: new bonus tile 8-sou from your Kan": why the 💰 value just changed. */
+    var worthNote by mutableStateOf<String?>(null)
+    private var worthSerial = -1
+    private var worthDora = 0
+    private var worthKans = 0
+    private var worthPts: Int? = null
+
+    /** Remembers the hand's value as it is now, so the next change can say what caused it. */
+    private fun markWorthBaseline() {
+        val st = game?.state ?: return
+        worthSerial = st.handSerial
+        worthPts = handNow?.value?.points
+        worthDora = st.revealedDora.size
+        worthKans = st.players[HUMAN].melds.count { it.type.name.contains("KAN") }
+    }
     private var handNowJob: Job? = null
 
     private fun refreshHandNow() {
@@ -914,9 +930,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         handNowKey = key
         handNowJob?.cancel()
         val copy = runCatching { Game(json.decodeFromString(GameState.serializer(), json.encodeToString(GameState.serializer(), g.state))) }.getOrNull() ?: return
+        val st = g.state
+        val kans = pl.melds.count { it.type.name.contains("KAN") }
         handNowJob = viewModelScope.launch {
             val hn = withContext(Dispatchers.Default) { runCatching { HandNow.compute(copy) }.getOrNull() } ?: return@launch
-            if (handNowKey == key) handNow = hn
+            if (handNowKey != key) return@launch
+            handNow = hn
+            // Why the value moved since just before your last action: a new bonus tile, your kan, or the move itself.
+            val now = hn.value?.points
+            val prevPts = worthPts
+            worthNote = if (worthSerial != st.handSerial || prevPts == null || now == null || now == prevPts) null else {
+                val d = now - prevPts
+                val newDora = st.revealedDora.drop(worthDora).map { Tiles.doraFor(it) }
+                val why = buildList {
+                    if (newDora.isNotEmpty()) add("new bonus tile ${newDora.joinToString(", ") { Tiles.name(it) }}" + if (kans > worthKans) " from your Kan" else " from a Kan")
+                    else if (kans > worthKans) add("your Kan")
+                }.ifEmpty { listOf("your last move changed the best plan") }
+                (if (d > 0) "↑ +" else "↓ −") + fmt(kotlin.math.abs(d)) + ": " + why.joinToString(", ")
+            }
+            // First value of a hand: it becomes the baseline.
+            if (worthSerial != st.handSerial) markWorthBaseline()
         }
     }
 
@@ -977,8 +1010,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         paused = false
         undoneLabel = null
         eventMark = g.state.events.size
-        // Putting your tile down (or calling) moves the game on: an opponent's riichi or call notice doesn't need a tap.
+        // Putting your tile down (or calling) moves the game on: an opponent's riichi or call notice doesn't need a tap,
+        // and at the start of a hand there is no need to press Start.
         notice = null
+        startPanel = false
+        if (game?.state?.handSerial == worthSerial) markWorthBaseline()
         doAct(g, HUMAN, a, humanThought(g, a))
         guideSay = null; guidePick = -1
         resetTurnUi()

@@ -707,6 +707,8 @@ private fun HandWorthLine(vm: GameViewModel, score: Int) {
                     color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(w.detail, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                vm.worthNote?.let { Text(it, color = if (it.startsWith("↑")) Palette.Good else Palette.Bad, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, modifier = Modifier.testTag("worth-note")) }
             }
         }
         WhatIfButton(vm)
