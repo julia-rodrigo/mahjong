@@ -2,6 +2,7 @@ package mahjong.engine
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,6 +46,19 @@ class ScoringTest {
         assertEquals(setOf(Yaku.RIICHI, Yaku.MENZEN_TSUMO, Yaku.PINFU), yaku(s))
         assertEquals(3, s!!.han); assertEquals(20, s.fu); assertEquals(640, s.base)
         assertEquals(listOf(-700, 2700, -1300, -700), Scorer.payments(s.base, 1, 2, -1, 0).toList())
+    }
+
+    @Test fun whatIfWithoutAYaku() {
+        val s = score("234m456p678s34s99p", "2s", tsumo = true, riichi = true)!!
+        val all = WhatIfScore.of(s, 1, false, true, emptySet(), false, false)
+        assertEquals(2700, all.points)   // matches the real payment
+        // without riichi: 2 han 20 fu
+        val noRiichi = WhatIfScore.of(s, 1, false, true, setOf(Yaku.RIICHI), false, false)
+        assertEquals(2, noRiichi.han); assertTrue(noRiichi.points < all.points)
+        // without pinfu the self-draw is worth 2 fu: 30 fu
+        assertEquals(30, WhatIfScore.of(s, 1, false, true, setOf(Yaku.PINFU), false, false).fu)
+        // nothing left: no win
+        assertFalse(WhatIfScore.of(s, 1, false, true, setOf(Yaku.RIICHI, Yaku.PINFU, Yaku.MENZEN_TSUMO), false, false).canWin)
     }
 
     @Test fun riichiOnlyRon() {

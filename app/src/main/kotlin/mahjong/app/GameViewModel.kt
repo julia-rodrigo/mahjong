@@ -38,6 +38,7 @@ import java.io.File
 
 enum class TutorLevel(val title: String, val blurb: String) {
     FULL("Full guidance", "Explains every turn and highlights the suggested move."),
+    FIRST("You pick first", "Choose your discard yourself. Once you've selected a tile, the tutor shows its pick and compares the two."),
     HINTS("Hints on request", "Stays quiet until you tap Hint."),
     OFF("Off", "No advice, only a log of what happens."),
 }
@@ -448,9 +449,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDifficultyPref(d: Difficulty) { difficulty = d; prefs.edit().putString("difficulty", d.name).apply() }
     fun setEastOnlyPref(v: Boolean) { eastOnly = v; prefs.edit().putBoolean("eastOnly", v).apply() }
+    /** Whether the tutor's advice is on screen now. "You pick first" waits until you've selected a tile (or asked for a hint on a call). */
+    fun tutorShows(g: Game): Boolean = when (tutorLevel) {
+        TutorLevel.FULL -> true
+        TutorLevel.HINTS -> hintShown
+        TutorLevel.FIRST -> hintShown || (g.state.phase == Phase.DISCARD && selectedTile >= 0)
+        TutorLevel.OFF -> false
+    }
     fun setTutorPref(t: TutorLevel) { tutorLevel = t; hintShown = false; prefs.edit().putString("tutor", t.name).apply() }
     /** One tap in the top bar: full guidance → hints on request → no hints → full again. */
-    fun cycleTutor() = setTutorPref(when (tutorLevel) { TutorLevel.FULL -> TutorLevel.HINTS; TutorLevel.HINTS -> TutorLevel.OFF; TutorLevel.OFF -> TutorLevel.FULL })
+    fun cycleTutor() = setTutorPref(when (tutorLevel) { TutorLevel.FULL -> TutorLevel.FIRST; TutorLevel.FIRST -> TutorLevel.HINTS; TutorLevel.HINTS -> TutorLevel.OFF; TutorLevel.OFF -> TutorLevel.FULL })
 
     /** The buttons along the top of the game, in the order you chose; some can be hidden. */
     var barOrder by mutableStateOf(
@@ -1055,7 +1063,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val adv = advice()
         val say = runCatching { Guide.onTurn(st, info, adv, target) }.getOrNull() ?: return
         guidePick = if (say.kind == GuideSay.Kind.PICK) say.tile else -1
-        if (guidePick >= 0) selectedTile = guidePick
+        // "You pick first": never choose the tile for you.
+        if (guidePick >= 0 && tutorLevel != TutorLevel.FIRST) selectedTile = guidePick
         guideSay = say
         speak(say.spoken)
     }

@@ -361,3 +361,48 @@ object Scorer {
         return d
     }
 }
+
+/** A finished hand re-scored with some of its yaku (or its dora) taken away. */
+data class ScoreWhatIf(
+    /** False when no yaku is left: dora alone can't make a winning hand. */
+    val canWin: Boolean,
+    val han: Int,
+    val fu: Int,
+    val limit: String,
+    /** What the hand itself pays the winner (no repeat counters or riichi sticks). */
+    val points: Int,
+)
+
+object WhatIfScore {
+    /** Base points for [han] and [fu], with the limit name ("" below mangan). */
+    fun base(han: Int, fu: Int): Pair<Int, String> = when {
+        han >= 13 -> 8000 to "Yakuman"
+        han >= 11 -> 6000 to "Sanbaiman"
+        han >= 8 -> 4000 to "Baiman"
+        han >= 6 -> 3000 to "Haneman"
+        han == 5 -> 2000 to "Mangan"
+        else -> (fu * (1 shl (han + 2))).let { b -> if (b >= 2000) 2000 to "Mangan" else b to "" }
+    }
+
+    /** What the winner gets for the hand alone, before repeat counters and riichi sticks. */
+    fun handPoints(baseValue: Int, winner: Int, isDealer: Boolean, tsumo: Boolean): Int {
+        val dealer = if (isDealer) winner else (winner + 1) % 4
+        return Scorer.payments(baseValue, winner, dealer, if (tsumo) -1 else (winner + 2) % 4, 0)[winner]
+    }
+
+    fun of(s: Score, winner: Int, isDealer: Boolean, tsumo: Boolean, removed: Set<Yaku>, noDora: Boolean, noUra: Boolean): ScoreWhatIf {
+        val left = s.yaku.filter { it.yaku !in removed }
+        if (s.yakumanCount > 0) {
+            val n = left.count { it.yaku.yakuman }
+            val b = 8000 * n
+            return ScoreWhatIf(n > 0, 13 * n, 0, if (n > 0) "Yakuman" else "", handPoints(b, winner, isDealer, tsumo))
+        }
+        val yakuHan = left.sumOf { it.han }
+        // A pinfu tsumo is counted at 20 fu; without pinfu the self-draw adds 2 fu, which rounds up to 30.
+        val fu = if (Yaku.PINFU in removed && s.yaku.any { it.yaku == Yaku.PINFU } && tsumo && s.fu == 20) 30 else s.fu
+        val han = yakuHan + (if (noDora) 0 else s.dora) + (if (noUra) 0 else s.uraDora)
+        if (yakuHan == 0) return ScoreWhatIf(false, han, fu, "", 0)
+        val (b, limit) = base(han, fu)
+        return ScoreWhatIf(true, han, fu, limit, handPoints(b, winner, isDealer, tsumo))
+    }
+}

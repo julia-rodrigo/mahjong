@@ -6,6 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
+import mahjong.engine.WhatIfScore
+import mahjong.engine.Yaku
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,29 +75,82 @@ private fun WinCard(vm: GameViewModel, g: Game, w: WinInfo, tile: Dp) {
         }
         if (w.melds.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { for (m in w.melds) MeldView(m, w.winner, tile, vm.labels, Modifier.padding(end = 4.dp)) }
         Spacer(Modifier.height(8.dp))
-        for (y in s.yaku) {
-            Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text("${y.yaku.english}  (${y.yaku.japanese})", color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(y.yaku.desc, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
-                }
-                Text(if (y.yaku.yakuman) "yakuman" else "${y.han} han", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        if (s.dora > 0) Row(Modifier.fillMaxWidth()) {
-            Text("Dora (bonus tiles)", color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${s.dora} han", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-        if (s.uraDora > 0) Row(Modifier.fillMaxWidth()) {
-            Text("Ura dora (riichi bonus)", color = Palette.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${s.uraDora} han", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
+        // Untick a yaku (or the dora) to see what the hand would have been worth without it.
+        val removed = remember(w) { mutableStateListOf<Yaku>() }
+        var noDora by remember(w) { mutableStateOf(false) }
+        var noUra by remember(w) { mutableStateOf(false) }
+        Text("Untick a line to see the hand without it", color = Palette.InkDim, fontSize = 12.sp)
+        for (y in s.yaku) YakuCheckRow(
+            "${y.yaku.english}  (${y.yaku.japanese})", y.yaku.desc, if (y.yaku.yakuman) "yakuman" else "${y.han} han",
+            y.yaku !in removed, "yaku-check-${y.yaku.name}",
+        ) { if (y.yaku in removed) removed.remove(y.yaku) else removed.add(y.yaku) }
+        if (s.dora > 0) YakuCheckRow("Dora (bonus tiles)", null, "${s.dora} han", !noDora, "yaku-check-dora") { noDora = !noDora }
+        if (s.uraDora > 0) YakuCheckRow("Ura dora (riichi bonus)", null, "${s.uraDora} han", !noUra, "yaku-check-ura") { noUra = !noUra }
+        if (removed.isNotEmpty() || noDora || noUra) WhatIfBox(w, removed.toSet(), noDora, noUra)
         val head = if (s.yakumanCount > 0) "Yakuman" else "${s.han} han, ${s.fu} fu" + (if (s.limit.isNotEmpty()) "  ·  ${s.limit}" else "")
         Text("$head  =  ${fmt(w.deltas[w.winner])} points", color = Palette.Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         Text("How the score was worked out", color = Palette.InkDim, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         for (line in Tutor.explainWin(w, PLAYER_NAMES, g.state.dealer).drop(1)) {
             Text("•  $line", color = Palette.Ink, fontSize = 13.sp, lineHeight = 18.sp)
         }
+    }
+}
+
+/** A yaku (or dora) line in the win card, with a box you can untick. */
+@Composable
+private fun YakuCheckRow(title: String, desc: String?, value: String, on: Boolean, tag: String, toggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = toggle).padding(vertical = 2.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Palette.Good else Color.Transparent)
+                .border(2.dp, if (on) Palette.Good else Palette.InkDim, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center,
+        ) { if (on) Text("✓", color = Palette.OnGold, fontSize = 14.sp, fontWeight = FontWeight.Black) }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(title, color = if (on) Palette.Ink else Palette.InkDim, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                textDecoration = if (on) null else androidx.compose.ui.text.style.TextDecoration.LineThrough)
+            if (desc != null && on) Text(desc, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+        Text(value, color = if (on) Palette.Gold else Palette.InkDim, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            textDecoration = if (on) null else androidx.compose.ui.text.style.TextDecoration.LineThrough)
+    }
+}
+
+/** The hand re-scored without the unticked lines, next to what it really scored. */
+@Composable
+private fun WhatIfBox(w: WinInfo, removed: Set<Yaku>, noDora: Boolean, noUra: Boolean) {
+    val tsumo = w.loser < 0
+    val real = WhatIfScore.of(w.score, w.winner, w.isDealer, tsumo, emptySet(), false, false)
+    val alt = WhatIfScore.of(w.score, w.winner, w.isDealer, tsumo, removed, noDora, noUra)
+    val without = (removed.map { it.english } + listOfNotNull("Dora".takeIf { noDora }, "Ura dora".takeIf { noUra })).joinToString(", ")
+    val diff = alt.points - real.points
+    Column(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(Palette.FeltLight)
+            .border(1.dp, if (alt.canWin) Palette.Blue else Palette.Bad, RoundedCornerShape(10.dp)).padding(10.dp).testTag("yaku-what-if"),
+    ) {
+        Text("🧪 Without $without", color = Palette.Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (!alt.canWin) {
+            Text("No yaku left, so this hand couldn't win at all!", color = Palette.Bad, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Dora only add to a hand that already has a yaku. Without one, ${if (tsumo) "Tsumo" else "Ron"} isn't allowed.",
+                color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+        } else {
+            val head = if (alt.limit == "Yakuman") "Yakuman" else "${alt.han} han, ${alt.fu} fu" + (if (alt.limit.isNotEmpty()) " · ${alt.limit}" else "")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$head  =  ${fmt(alt.points)}", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(if (diff == 0) "same" else (if (diff > 0) "+" else "−") + fmt(kotlin.math.abs(diff)),
+                    color = if (diff < 0) Palette.Bad else if (diff > 0) Palette.Good else Palette.InkDim, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            }
+            Text(
+                when {
+                    diff == 0 -> "It would still pay ${fmt(real.points)}: the hand is past a limit (or the lost han didn't change the payment band)."
+                    else -> "The real hand paid ${fmt(real.points)}, so ${if (removed.size + (if (noDora) 1 else 0) + (if (noUra) 1 else 0) == 1) "that line was" else "those lines were"} worth ${fmt(-diff)} points."
+                } + if (alt.fu != w.score.fu) " (Without All Sequences, the self-draw adds 2 fu: ${w.score.fu} → ${alt.fu} fu.)" else "",
+                color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp,
+            )
+        }
+        Text("Points for the hand itself: repeat counters and riichi sticks aren't included.", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

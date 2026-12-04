@@ -82,7 +82,7 @@ fun GameScreen(vm: GameViewModel) {
     anim.density = LocalDensity.current.density
     LaunchedEffect(g) { anim.run(g) { vm.animations } }
     val advice = remember(v) { vm.advice() }
-    val shown = if (vm.tutorLevel == TutorLevel.FULL || (vm.tutorLevel == TutorLevel.HINTS && vm.hintShown)) advice else null
+    val shown = if (vm.tutorShows(g)) advice else null
 
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { anim.rootOrigin = it.positionInRoot() }) {
         val w = maxWidth.value
@@ -865,7 +865,8 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
         while (left > 0) { delay(1000); left-- }
         vm.humanAct(Action.Pass)
     }
-    val needHint = vm.tutorLevel == TutorLevel.HINTS && advice != null && !vm.hintShown
+    // "You pick first" still offers a hint for calls (Pon, Chi, Ron...), where there is no tile to select.
+    val needHint = (vm.tutorLevel == TutorLevel.HINTS || (vm.tutorLevel == TutorLevel.FIRST && g.state.phase == Phase.RESPOND)) && advice != null && !vm.hintShown
     Row(
         Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -873,6 +874,7 @@ private fun ActionBar(vm: GameViewModel, g: Game, advice: Advice?, shown: Advice
         if (buttons.isEmpty() && !canRiichi) {
             val text = when {
                 acts.isNotEmpty() && g.state.players[HUMAN].riichi -> "In riichi: tap your drawn tile once to discard it"
+                acts.isNotEmpty() && vm.tutorLevel == TutorLevel.FIRST && vm.selectedTile < 0 -> "Pick your discard: tap a tile, and the tutor shows its choice"
                 acts.isNotEmpty() -> "Tap a tile in your hand to select it, tap again to discard"
                 g.state.phase == Phase.HAND_END || g.state.phase == Phase.GAME_END -> ""
                 else -> "Waiting for the other players…"
@@ -945,7 +947,7 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
                         )
                         // One tap: full guidance, hints only when asked, or no hints at all.
                         "level" -> Text(
-                            when (vm.tutorLevel) { TutorLevel.FULL -> "🎓 Full"; TutorLevel.HINTS -> "💡 Hints"; TutorLevel.OFF -> "🔕 No hints" },
+                            when (vm.tutorLevel) { TutorLevel.FULL -> "🎓 Full"; TutorLevel.FIRST -> "✋ You first"; TutorLevel.HINTS -> "💡 Hints"; TutorLevel.OFF -> "🔕 No hints" },
                             fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
                             modifier = Modifier.testTag("level-chip").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
                                 .clickable { vm.cycleTutor() }.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -1004,7 +1006,12 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
             }
             if (shown == null) {
                 Text(
-                    if (vm.tutorLevel == TutorLevel.HINTS) "Your move. Tap Hint if you would like advice." else "Your move.",
+                    when {
+                        vm.tutorLevel == TutorLevel.HINTS -> "Your move. Tap Hint if you would like advice."
+                        vm.tutorLevel == TutorLevel.FIRST && st.phase == Phase.DISCARD -> "Your move. Which tile would you throw? Tap it, and the tutor will show its own pick next to yours."
+                        vm.tutorLevel == TutorLevel.FIRST -> "Your move. Tap Hint if you would like advice."
+                        else -> "Your move."
+                    },
                     color = Palette.Ink, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp),
                 )
                 return@Column
@@ -1043,6 +1050,12 @@ private fun MoveTab(vm: GameViewModel, g: Game, st: GameState, shown: Advice, in
     val events = st.events.drop(vm.eventMark.coerceAtMost(st.events.size))
     for (m in Tutor.missedWins(g, HUMAN, events, PLAYER_NAMES)) Note(m, Palette.Warn)
     val riichiPick = vm.riichiMode
+    // "You pick first": first say whether you matched the tutor, then its reasons.
+    if (vm.tutorLevel == TutorLevel.FIRST && vm.selectedTile >= 0 && !riichiPick) {
+        val pick = when (val r = shown.recommended) { is Action.Discard -> r.tile; is Action.Riichi -> r.tile; else -> -1 }
+        if (pick == vm.selectedTile) NoteBox("✓ Same as the tutor! ${Tiles.name(pick)} is its pick too. Tap it again to discard.", Palette.Good)
+        else if (pick >= 0) NoteBox("You picked ${Tiles.name(vm.selectedTile)}. The tutor would throw ${Tiles.name(pick)} (lit up in your hand). Tap ${Tiles.name(vm.selectedTile)} again to keep your choice, or tap ${Tiles.name(pick)}.", Palette.Blue)
+    }
     Text(
         if (riichiPick) "Riichi: tap the tile to discard, then tap it again to confirm." else shown.headline,
         color = Palette.Good, fontSize = 17.sp, fontWeight = FontWeight.Bold, lineHeight = 21.sp, modifier = Modifier.padding(top = 4.dp),
@@ -1298,7 +1311,8 @@ private fun HintBar(vm: GameViewModel, g: Game, v: Int, advice: Advice?, shown: 
     val text = when {
         vm.autoPlay -> "Auto-play is playing your hand."
         shown != null -> if (vm.riichiMode) "Riichi: tap the tile to discard, then tap it again." else shown.headline
-        advice != null && vm.tutorLevel == TutorLevel.HINTS -> "Your move. Tap Hint for advice."
+        advice != null && vm.tutorLevel == TutorLevel.FIRST && st.phase == Phase.DISCARD -> "Your move. Tap the tile you'd throw first."
+        advice != null && vm.tutorLevel != TutorLevel.FULL -> "Your move. Tap Hint for advice."
         advice != null -> "Your move."
         st.phase == Phase.DISCARD || st.phase == Phase.RESPOND -> "${PLAYER_NAMES[st.turn]} is thinking…"
         else -> ""

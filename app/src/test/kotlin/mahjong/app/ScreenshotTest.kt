@@ -3,6 +3,8 @@ package mahjong.app
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -634,6 +636,21 @@ class ScreenshotTest {
         assertTrue("score counted to $me", rule.onAllNodesWithText(fmt(me), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         assertTrue("old score shown", rule.onAllNodesWithText("was ${fmt(r.scoresBefore[0])}", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.mainClock.autoAdvance = true
+        // untick a yaku: the hand is re-scored without it
+        fun tick(tag: String) = rule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        fun showWhatIf() = rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasTestTag("yaku-what-if")), useUnmergedTree = true)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("yaku-what-if"))
+        tick("yaku-check-RIICHI")
+        rule.waitForIdle()
+        rule.onNodeWithTag("yaku-what-if", useUnmergedTree = true).assertExists()
+        showWhatIf()
+        shot("99-without-riichi")
+        // take away every yaku: no win at all
+        for (y in r.wins[0].score.yaku) if (y.yaku != mahjong.engine.Yaku.RIICHI) tick("yaku-check-${y.yaku.name}")
+        rule.waitForIdle()
+        rule.onNodeWithText("No yaku left", substring = true, useUnmergedTree = true).assertExists()
+        showWhatIf()
+        shot("99b-no-yaku-left")
         rule.runOnUiThread { vm.animations = false }
         // the win counts once in "My progress", even if the screen updates again
         val won = vm.progress.handsWon
@@ -715,6 +732,22 @@ class ScreenshotTest {
         val before = vm.tutorLevel
         rule.onNodeWithTag("level-chip").performClick()
         assertTrue(vm.tutorLevel != before)
+        // "You pick first": nothing is shown until you select a tile, then the tutor's pick appears next to yours
+        rule.runOnUiThread { vm.setTutorPref(TutorLevel.FIRST); vm.selectedTile = -1 }
+        rule.waitForIdle()
+        assertTrue("tutor waits for your pick", !vm.tutorShows(vm.game!!))
+        rule.onNodeWithText("Which tile would you throw?", substring = true).assertExists()
+        shot("97-you-first-before")
+        rule.runOnUiThread {
+            val adv = vm.advice()!!.recommended
+            val pick = when (adv) { is Action.Discard -> adv.tile; is Action.Riichi -> adv.tile; else -> -1 }
+            val other = vm.game!!.legalActions(HUMAN).filterIsInstance<Action.Discard>().map { it.tile }.firstOrNull { it != pick } ?: pick
+            vm.tapTile(other)
+        }
+        rule.waitForIdle()
+        assertTrue("tutor answers once you pick", vm.tutorShows(vm.game!!))
+        assertTrue(vm.selectedTile >= 0)
+        shot("98-you-first-after")
         rule.runOnUiThread { vm.setTutorPref(TutorLevel.OFF) }
         rule.waitForIdle()
         rule.onAllNodesWithText("💡 Hint").assertCountEquals(0)
