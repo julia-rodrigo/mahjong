@@ -94,7 +94,15 @@ fun QuizScreen(vm: GameViewModel) {
     var right by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
     fun next(k: QuizMaker.Kind = kind) { q = QuizMaker.make(k, rng); picked = null }
-    fun answer(choice: Any, correct: Boolean) { if (picked == null) { picked = choice; total++; if (correct) right++ } }
+    fun answer(choice: Any, correct: Boolean) {
+        if (picked != null) return
+        picked = choice; total++
+        if (correct) {
+            right++
+            val k = when (q) { is YakuQuestion -> "yaku"; is DiscardQuestion -> "discard"; else -> "wait" }
+            vm.progress.update(vm.viewModelScopePublic) { quiz[k] = (quiz[k] ?: 0) + 1 }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tile = minOf((maxWidth.value - 40f) / 14.5f, 28f).dp

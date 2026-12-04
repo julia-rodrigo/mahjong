@@ -119,6 +119,8 @@ private fun SoloDrillView(vm: GameViewModel, modifier: Modifier, onNext: () -> U
     var hint by remember { mutableStateOf(false) }
     var riichiMode by remember { mutableStateOf(false) }
     val d = drill
+    // A finished practice hand counts towards the roadmap's discarding step.
+    androidx.compose.runtime.LaunchedEffect(d, d.over) { if (d.over) vm.progress.update(vm.viewModelScopePublic) { drills++ } }
     val opts = remember(v, d) { if (d.over) emptyList() else d.options() }
     val bestTiles = opts.filter { it.rank == 1 }.map { it.tile }.toSet()
     val riichiTiles = remember(v, d) { if (d.over) emptyList() else d.riichiTiles() }

@@ -46,7 +46,7 @@ enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 4 s", 4000
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL, FOCUS }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL, FOCUS, PROGRESS }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)
@@ -200,7 +200,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         if (on) runAi()
     }
 
-    fun openScoring() { scoringFrom = screen; screen = Screen.SCORING }
+    fun openScoring() { scoringFrom = screen; screen = Screen.SCORING; if (!progress.data.scoringOpened) progress.update(viewModelScope) { scoringOpened = true } }
 
     /** Where the collection's back button returns to. */
     var collectionFrom = Screen.HOME
@@ -226,6 +226,41 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             for (w in r.wins) text.add("${PLAYER_NAMES[w.winner]} won by ${if (w.loser < 0) "tsumo" else "ron on ${PLAYER_NAMES[w.loser]}'s ${Tiles.name(w.winTile)}"}: ${Reader.describe(w.score)}, +${fmt(w.deltas[w.winner])}.")
         }
         frames.add(Frame.of(st, p, text, if (a == Action.Pass) null else thought))
+    }
+
+    /** Hands, wins, streak and roadmap progress, kept on the phone. */
+    val progress = ProgressStore(File(app.filesDir, "progress.json"))
+    private var handClockSerial = -1
+    private var handClockMs = 0L
+
+    /** Counts each finished hand once (undo and redo don't count it again), and each finished game. */
+    private fun recordProgress() {
+        val g = game ?: return
+        val st = g.state
+        if (st.handSerial != handClockSerial) { handClockSerial = st.handSerial; handClockMs = System.currentTimeMillis() }
+        val gk = prefs.getLong("gameStartedAt", 0L).toString()
+        val r = st.result
+        if ((st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) && r != null) {
+            val key = "$gk:${st.handSerial}"
+            if (key != progress.data.lastHandKey) {
+                val mine = r.wins.firstOrNull { it.winner == HUMAN }
+                val secs = ((System.currentTimeMillis() - handClockMs) / 1000).toInt().coerceIn(0, 20 * 60)
+                progress.update(viewModelScope) {
+                    lastHandKey = key
+                    val d = progress.today()
+                    d.hands++
+                    d.seconds += secs
+                    if (mine != null) {
+                        d.won++
+                        d.points += maxOf(mine.deltas[HUMAN], 0)
+                        if (st.players[HUMAN].riichi) riichiWins++
+                        if (mine.melds.any { it.type != mahjong.engine.MeldType.CLOSED_KAN }) openWins++
+                    }
+                    if (r.wins.any { it.loser == HUMAN }) d.dealtIn++
+                }
+            }
+        }
+        if (st.phase == Phase.GAME_END && gk != progress.data.lastGameKey) progress.update(viewModelScope) { lastGameKey = gk; gamesFinished++ }
     }
 
     /** Every win of the game, kept on the phone for the hand collection. */
@@ -388,6 +423,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         paused = false
         undoneLabel = null
         game = Game.create(GameConfig(eastOnly = eastOnly, players = players))
+        prefs.edit().putLong("gameStartedAt", System.currentTimeMillis()).apply()
+        progress.update(viewModelScope) { progress.today().games++ }
         clearDeals()
         game?.let { markHandStart(it) }
         showDealTip()
@@ -425,6 +462,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun changed() {
         version++
+        runCatching { recordProgress() }
         saveNow()
         refreshCoach()
         refreshHandNow()

@@ -401,12 +401,12 @@ class TableAnimator {
                 val from = toRoot(g.stack(g.stackOfTile(st, p)))
                 if (e.p == HUMAN) {
                     val to = handRects[st.players[HUMAN].hand.size - 1] ?: return
-                    fly(Flight(e.tile, false, from, to, false, 0), (260 * speed).toInt())
+                    fly(Flight(e.tile, false, from, to, false, 0), if (e.rinshan) 750 else (260 * speed).toInt())
                 } else {
                     val pl = st.players[e.p]
                     val conc = pl.hand.size - (if (pl.drawn >= 0) 1 else 0)
                     val item = g.strip(e.p, conc, true, pl.melds).first { it.role == ItemRole.DRAWN }
-                    fly(Flight(-1, true, from, toRoot(item.at.box), item.at.landscape, 0), (260 * speed).toInt())
+                    fly(Flight(-1, true, from, toRoot(item.at.box), item.at.landscape, 0), if (e.rinshan) 750 else (260 * speed).toInt())
                 }
             }
             is GameEvent.Discarded -> {
@@ -429,8 +429,11 @@ class TableAnimator {
             }
             is GameEvent.Called -> {
                 val word = when (e.meld) { MeldType.CHI -> "Chi!"; MeldType.PON -> "Pon!"; else -> "Kan!" }
-                callout(e.p, word, Palette.Blue)
-                if (e.meld == MeldType.CLOSED_KAN || e.meld == MeldType.ADDED_KAN) { delay((450 * speed).toLong()); return }
+                val kan = e.meld != MeldType.CHI && e.meld != MeldType.PON
+                // A kan is rare and changes the table (a replacement tile, a new bonus tile): play it slowly, never sped up.
+                val ks = if (kan) 1f else speed
+                callout(e.p, word, if (kan) Palette.Warn else Palette.Blue, big = kan)
+                if (e.meld == MeldType.CLOSED_KAN || e.meld == MeldType.ADDED_KAN) { delay(1400); return }
                 var meldIdx = 0
                 var kd = -1
                 for (j in 0 until i) {
@@ -454,10 +457,15 @@ class TableAnimator {
                     to = toRoot(item.at.box)
                     landscape = item.at.landscape
                 }
-                delay((150 * speed).toLong())
-                fly(Flight(e.tile, false, from, to, landscape, 0), (340 * speed).toInt())
+                delay((if (kan) 450 else 150 * ks).toLong())
+                fly(Flight(e.tile, false, from, to, landscape, 0), (if (kan) 800 else (340 * ks).toInt()))
+                if (kan) delay(500)
             }
-            is GameEvent.DoraRevealed -> delay((200 * speed).toLong())
+            // After a kan a new bonus tile turns over: give it a moment.
+            is GameEvent.DoraRevealed -> {
+                val afterKan = (0 until i).any { j -> st.events[j].let { x -> x is GameEvent.Called && x.meld != MeldType.CHI && x.meld != MeldType.PON || x is GameEvent.Drew && x.rinshan } }
+                delay(if (afterKan) 700 else (200 * speed).toLong())
+            }
             else -> {}
         }
     }

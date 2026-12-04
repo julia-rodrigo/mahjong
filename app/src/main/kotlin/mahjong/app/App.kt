@@ -62,6 +62,7 @@ fun App(vm: GameViewModel) {
                     Screen.QUIZ -> QuizScreen(vm)
                     Screen.DRILL -> DrillScreen(vm)
                     Screen.FOCUS -> FocusScreen(vm)
+                    Screen.PROGRESS -> ProgressScreen(vm)
                 }
                 if (vm.splashTip != null) SplashScreen(vm)
             }
@@ -79,6 +80,28 @@ fun App(vm: GameViewModel) {
             Screen.FOCUS -> vm.screen = Screen.HOME
             else -> vm.screen = Screen.HOME
         }
+    }
+}
+
+/** Home: streak, today's wins and the next roadmap step, opening "My progress". */
+@Composable
+fun ProgressButton(vm: GameViewModel) {
+    val p = vm.progress
+    @Suppress("UNUSED_VARIABLE") val rev = p.rev
+    val streak = p.streak()
+    val today = p.day(java.time.LocalDate.now()) ?: DayStat()
+    val next = roadmap(vm).firstOrNull { !it.done }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Panel).border(1.dp, Palette.Gold, RoundedCornerShape(12.dp))
+            .clickable { vm.screen = Screen.PROGRESS }.testTag("open-progress").padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("📈 My progress", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("🔥 $streak · 🏆 ${p.handsWon}", color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("Today: ${today.won} ${if (today.won == 1) "win" else "wins"} from ${today.hands} hands · ${today.seconds / 60} of ${ProgressStore.DAILY_MINUTES} min",
+            color = Palette.InkDim, fontSize = 12.sp)
+        next?.let { Text("Next step: ${it.title.substringAfter(". ")}", color = Palette.Good, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -221,6 +244,8 @@ fun HomeScreen(vm: GameViewModel) {
                 Text("New game", fontSize = 16.sp, color = Palette.Ink)
             }
         }
+        Spacer(Modifier.height(10.dp))
+        ProgressButton(vm)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = { vm.screen = Screen.LESSON }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(12.dp)) {

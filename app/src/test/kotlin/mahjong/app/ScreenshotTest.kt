@@ -615,6 +615,41 @@ class ScreenshotTest {
         rule.onRoot().captureRoboImage("build/shots/77-ura-revealed.png")
         rule.mainClock.autoAdvance = true
         rule.runOnUiThread { vm.animations = false }
+        // the win counts once in "My progress", even if the screen updates again
+        val won = vm.progress.handsWon
+        assertTrue("win recorded", won >= 1)
+        rule.runOnUiThread { vm.peekTable = !vm.peekTable; vm.peekTable = !vm.peekTable }
+        rule.waitForIdle()
+        assertEquals(won, vm.progress.handsWon)
+        assertTrue(vm.progress.streak() >= 1)
+        assertTrue(vm.progress.data.riichiWins >= 1)
+    }
+
+    @Test fun progressScreen() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread {
+            vm.splashTip = null
+            vm.progress.update(vm.viewModelScopePublic) {
+                val today = java.time.LocalDate.now()
+                for (i in 1..4) days[today.minusDays(i.toLong()).toString()] = DayStat(hands = 3 + i, won = i % 3, points = 3900 * (i % 3), seconds = 900)
+                days[today.toString()] = DayStat(hands = 5, won = 2, points = 9600, seconds = 720, games = 1)
+                quiz["wait"] = 6; drills = 1; quiz["discard"] = 2
+            }
+            vm.screen = Screen.HOME
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("open-progress").assertExists()
+        shot("86-home-progress")
+        rule.onNodeWithTag("open-progress").performClick()
+        rule.waitForIdle()
+        assertEquals(5, vm.progress.streak())
+        shot("87-progress")
+        rule.onNodeWithTag("step-2").performScrollTo()
+        shot("88-roadmap")
+        rule.onNodeWithTag("step-6").performScrollTo().performClick()
+        rule.onNodeWithTag("step-go-6").performScrollTo()
+        shot("89-roadmap-reading")
+        rule.runOnUiThread { vm.screen = Screen.HOME }
     }
 
     /** The hand from a player's screenshot: 111m 345m 33m + pon 222m + chi 678p. Complete shape, no yaku. */
