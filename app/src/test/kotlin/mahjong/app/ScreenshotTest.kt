@@ -676,7 +676,23 @@ class ScreenshotTest {
         rule.onNodeWithTag("next-way").performClick()
         rule.waitForIdle()
         shot("82-grouping-2")
-        rule.runOnUiThread { vm.setGroupHandPref(false) }
+        // five pairs: offer Seven Pairs, shown with every pair finished
+        rule.runOnUiThread {
+            val pl = vm.game!!.state.players[HUMAN]
+            val tiles = Tiles.parse("1155m3399p226s47z8s")
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = tiles.last()
+            vm.setGroupHandPref(false)
+            vm.refreshForTest()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("aim-seven-pairs").performClick()
+        rule.waitForIdle()
+        assertEquals(mahjong.engine.Yaku.CHIITOITSU.english, vm.target)
+        val label = rule.onNodeWithTag("way-label").fetchSemanticsNode().config.toString()
+        println("SEVEN $label")
+        assertTrue("grouped as Seven Pairs", label.contains("Seven Pairs"))
+        shot("85-seven-pairs")
+        rule.runOnUiThread { vm.chooseTarget(null); vm.setGroupHandPref(false) }
     }
 
     @Test fun furitenLabelAndSmallHint() {

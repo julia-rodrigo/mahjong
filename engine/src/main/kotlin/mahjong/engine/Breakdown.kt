@@ -9,10 +9,13 @@ class Breakdown(
     val loose: List<Int>,
     /** When the hand is one tile from winning: the tiles that win with this way of grouping it. */
     val wins: List<Int> = emptyList(),
+    /** Grouped as Seven Pairs: every pair is a finished part (no sets). */
+    val pairs7: List<List<Int>> = emptyList(),
 ) {
+    val sevenPairs: Boolean get() = pairs7.isNotEmpty()
     /** Same tiles in the same groups, whatever the order. */
     val signature: String get() = listOf(sets.map { it.sorted().joinToString(",") }.sorted().joinToString("|"), pair?.joinToString(",") ?: "",
-        partials.map { it.first.sorted().joinToString(",") }.sorted().joinToString("|"), loose.sorted().joinToString(",")).joinToString("/")
+        partials.map { it.first.sorted().joinToString(",") }.sorted().joinToString("|"), loose.sorted().joinToString(","), pairs7.size.toString()).joinToString("/")
 }
 
 object HandBreakdown {
@@ -94,6 +97,27 @@ object HandBreakdown {
      * tiles that win with it: 3-3-3-1 man can be a set + a lone 1 (wins on 1-man) or a pair + 1-3 (wins on 2-man).
      */
     fun ways(counts: IntArray, meldCount: Int, max: Int = 6): List<Breakdown> {
+        val std = standardWays(counts, meldCount, max)
+        val sp = sevenPairsWay(counts, meldCount) ?: return std
+        // Seven Pairs goes first when it is at least as close to winning as the usual shape.
+        val first = Shanten.chiitoi(counts) <= Shanten.regular(counts, meldCount)
+        return (if (first) listOf(sp) + std else std + sp).take(max + 1)
+    }
+
+    /** With 4 or more pairs and no calls: the hand as Seven Pairs, with the pairs as finished parts. */
+    fun sevenPairsWay(counts: IntArray, meldCount: Int): Breakdown? {
+        if (meldCount > 0) return null
+        val kinds = (0 until Tiles.KINDS).filter { counts[it] >= 2 }
+        if (kinds.size < 4) return null
+        val pairs = kinds.take(7).map { listOf(it, it) }
+        val loose = ArrayList<Int>()
+        for (k in 0 until Tiles.KINDS) repeat(counts[k] - (if (pairs.any { it[0] == k }) 2 else 0)) { loose.add(k) }
+        val ready = counts.sum() == 13 && Shanten.chiitoi(counts) == 0
+        val wins = if (ready) loose.distinct().filter { counts[it] == 1 } else emptyList()
+        return Breakdown(emptyList(), null, emptyList(), loose, wins, pairs)
+    }
+
+    private fun standardWays(counts: IntArray, meldCount: Int, max: Int): List<Breakdown> {
         val total = counts.sum() + meldCount * 3
         if (total == 13 && Shanten.shanten(counts, meldCount) == 0) {
             val r = readyWays(counts, meldCount)

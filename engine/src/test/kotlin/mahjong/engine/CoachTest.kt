@@ -150,12 +150,25 @@ class BreakdownTest {
         assertEquals(Tiles.parse("14p"), two[0].wins)
     }
 
+    @Test fun manyPairsOfferSevenPairs() {
+        // six pairs and a single: ready for Seven Pairs, winning on the single
+        val ready = HandBreakdown.ways(Tiles.counts(Tiles.parse("1155m3399p2266s7z")), 0)
+        val sp = ready.first()
+        assertTrue(sp.sevenPairs, "seven pairs first")
+        assertEquals(6, sp.pairs7.size)
+        assertEquals(listOf(Tiles.parse("7z")[0]), sp.wins)
+        // three pairs: not offered
+        assertTrue(HandBreakdown.ways(Tiles.counts(Tiles.parse("1155m33p123456s7z")), 0).none { w -> w.sevenPairs })
+        // with a call: not offered
+        assertEquals(null, HandBreakdown.sevenPairsWay(Tiles.counts(Tiles.parse("1155m3399p2s")), 1))
+    }
+
     @Test fun everyGroupingKeepsAllTiles() {
         val rng = kotlin.random.Random(9)
         repeat(150) {
             val g = Game.create(GameConfig(), rng)
             val c = g.state.players[g.state.dealer].counts()
-            for (b in HandBreakdown.ways(c, 0)) assertEquals(14, b.sets.flatten().size + (b.pair?.size ?: 0) + b.partials.sumOf { it.first.size } + b.loose.size)
+            for (b in HandBreakdown.ways(c, 0)) assertEquals(14, b.sets.flatten().size + (b.pair?.size ?: 0) + b.partials.sumOf { it.first.size } + b.loose.size + b.pairs7.sumOf { it.size })
         }
     }
 

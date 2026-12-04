@@ -474,14 +474,16 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 mahjong.engine.HandBreakdown.ways(Tiles.counts(body), pl.melds.size)
             }.getOrDefault(emptyList())
         }
-        var wayIndex by remember(ways) { mutableIntStateOf(0) }
+        val sevenGoal = vm.target == mahjong.engine.Yaku.CHIITOITSU.english
+        var wayIndex by remember(ways, sevenGoal) { mutableIntStateOf(if (sevenGoal) maxOf(ways.indexOfFirst { it.sevenPairs }, 0) else 0) }
         val way = ways.getOrNull(wayIndex)
         val order: List<Pair<Int, Int>> = remember(hand.toList(), grouped, pl.drawn, pl.melds.size, way) {
             if (!grouped) hand.indices.map { it to -1 }
             else {
                 val body = (if (hasDrawn) hand.indices.toList().dropLast(1) else hand.indices.toList()).toMutableList()
                 val b = way ?: mahjong.engine.HandBreakdown.of(Tiles.counts(body.map { hand[it] }), pl.melds.size)
-                val groups = b.sets.map { it to 0 } + listOfNotNull(b.pair?.let { it to 1 }) + b.partials.map { it.first to 2 } +
+                // Seven Pairs: each pair is a finished part, so it gets the green "set" line.
+                val groups = b.sets.map { it to 0 } + b.pairs7.map { it to 0 } + listOfNotNull(b.pair?.let { it to 1 }) + b.partials.map { it.first to 2 } +
                     (if (b.loose.isNotEmpty()) listOf(b.loose.sorted() to 3) else emptyList())
                 val out = ArrayList<Pair<Int, Int>>()
                 groups.forEachIndexed { gid, (tiles, type) ->
@@ -536,6 +538,17 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 Text(" $label", color = Palette.InkDim, fontSize = 10.sp)
             }
         }
+        // 4 or more pairs and no calls: offer Seven Pairs as the goal.
+        val pairCount = if (pl.melds.isEmpty()) Tiles.counts(hand).count { it >= 2 } else 0
+        if (vm.tutorLevel != TutorLevel.OFF && pairCount >= 4 && st.phase != Phase.HAND_END && !pl.riichi) Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("You have $pairCount pairs.", color = Palette.Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (!sevenGoal || !grouped) Text(if (sevenGoal) "▦ Show as Seven Pairs" else "🎯 Aim for Seven Pairs", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp).testTag("aim-seven-pairs").clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight)
+                    .clickable { vm.chooseTarget(mahjong.engine.Yaku.CHIITOITSU.english); vm.setGroupHandPref(true) }.padding(horizontal = 10.dp, vertical = 4.dp))
+            else Text("  Goal: Seven Pairs ✓", color = Palette.Good, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
         // While you wait for your turn: the tiles that would help next (with "Tiles from ready" on).
         if (vm.tutorLevel != TutorLevel.OFF && vm.showReady && !(grouped && way?.wins?.isNotEmpty() == true)) {
             val need = remember(hand.toList(), pl.melds.size) {
@@ -565,7 +578,9 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
         if (grouped && way != null && (ways.size > 1 || way.wins.isNotEmpty())) Row(
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            val needs = if (way.wins.isNotEmpty()) "wins on " + way.wins.joinToString(" or ") { Tiles.name(it) }
+            val needs = if (way.sevenPairs && way.wins.isEmpty()) "Seven Pairs: ${minOf(way.pairs7.size, 7)} of 7 pairs"
+                else if (way.sevenPairs) "Seven Pairs · wins on " + way.wins.joinToString(" or ") { Tiles.name(it) }
+                else if (way.wins.isNotEmpty()) "wins on " + way.wins.joinToString(" or ") { Tiles.name(it) }
                 else way.partials.flatMap { it.second }.distinct().sorted().takeIf { it.isNotEmpty() }?.let { n -> "needs " + n.joinToString(", ") { Tiles.name(it) } } ?: ""
             Text(
                 (if (ways.size > 1) "Grouping ${wayIndex + 1} of ${ways.size}" else "Grouping") + (if (needs.isNotEmpty()) " · $needs" else ""),
