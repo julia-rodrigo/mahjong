@@ -136,6 +136,8 @@ fun GameScreen(vm: GameViewModel) {
                 } else HandResultOverlay(vm, g, maxWidth)
             }
             if (st.phase == Phase.GAME_END && anim.endShown) GameOverOverlay(vm, g)
+            // After your win: the hand types you made, as "unlocked", with how many times and what they look like.
+            if ((st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) && anim.endShown && vm.unlocks.isNotEmpty()) UnlockOverlay(vm)
         }
     }
     if (menu) GameMenu(vm) { menu = false }
@@ -143,6 +145,56 @@ fun GameScreen(vm: GameViewModel) {
     if (vm.goalPicker) GoalPickerDialog(vm)
     if (doraHelp) DoraDialog(vm, g) { doraHelp = false }
     if (vm.askUndoPrevious) UndoPreviousDialog(vm, st.handName)
+}
+
+/** "Hand unlocked!": each yaku of your win pops in, with a count and an example of what it looks like. */
+@Composable
+private fun UnlockOverlay(vm: GameViewModel) {
+    val items = vm.unlocks
+    val anyNew = items.any { it.times <= 1 }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)).clickable { }.testTag("unlock"), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(16.dp).clip(RoundedCornerShape(18.dp)).background(Palette.Panel).border(3.dp, Palette.Gold, RoundedCornerShape(18.dp))
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val pop = remember { androidx.compose.animation.core.Animatable(.3f) }
+            LaunchedEffect(Unit) { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .45f, stiffness = 300f)) }
+            Text(if (anyNew) "🔓" else "🏅", fontSize = 44.sp, modifier = Modifier.scale(pop.value))
+            Text(if (anyNew) "Hand unlocked!" else "You made it again!", color = Palette.Gold, fontSize = 26.sp, fontWeight = FontWeight.Black)
+            Text("Remember these: you'll spot them faster next time.", color = Palette.InkDim, fontSize = 13.sp, textAlign = TextAlign.Center)
+            items.forEachIndexed { i, u ->
+                // each one pops in a moment after the one before
+                val s = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(Unit) { delay(350L + 380L * i); s.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .5f, stiffness = 260f)) }
+                Column(
+                    Modifier.padding(top = 10.dp).fillMaxWidth().scale(s.value).alpha(s.value.coerceIn(0f, 1f)).clip(RoundedCornerShape(12.dp))
+                        .background(if (u.times <= 1) Palette.Gold.copy(alpha = .16f) else Palette.FeltLight).padding(10.dp).testTag("unlock-${u.yaku.name}"),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(u.yaku.english, color = Palette.Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (u.times <= 1) "NEW" else "×${u.times}", color = if (u.times <= 1) Palette.OnGold else Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (u.times <= 1) Palette.Gold else Color.Transparent).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                    Text("${u.yaku.japanese} · ${u.han} han · " + when (u.times) { 1 -> "your first time!"; 2 -> "your 2nd time"; 3 -> "your 3rd time"; else -> "${u.times} times so far" },
+                        color = Palette.InkDim, fontSize = 12.sp)
+                    Text(u.yaku.desc, color = Palette.Ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+                    // An example, to recognise it next time
+                    mahjong.engine.Examples.forYaku(u.yaku)?.let { ex ->
+                        Text("What it looks like:", color = Palette.InkDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
+                            for (t in ex.concealed) TileView(t, 17.dp, labels = vm.labels)
+                            Spacer(Modifier.width(3.dp))
+                            TileView(ex.winTile, 17.dp, labels = vm.labels, outline = Palette.Gold)
+                            for (m in ex.meldList) Row(Modifier.padding(start = 4.dp)) { for (t in m.tiles) TileView(t, 15.dp, labels = vm.labels) }
+                        }
+                        Text(ex.how, color = Palette.InkDim, fontSize = 12.sp, lineHeight = 16.sp)
+                    }
+                }
+            }
+            BigButton("Nice! See the results", { vm.unlocks = emptyList() }, Modifier.padding(top = 12.dp).fillMaxWidth().testTag("unlock-close"))
+        }
+    }
 }
 
 /** The pause before the results: "Ron!", "Tsumo!" or "Draw", with the tile. Tap to skip. */
@@ -870,39 +922,53 @@ private fun TutorPanel(vm: GameViewModel, g: Game, v: Int, advice: Advice?, show
         if (shown != null && info != null && info.safety.isNotEmpty()) add(3 to "Safety")
         if (vm.tutorLevel != TutorLevel.OFF) { add(4 to "Read opponents"); add(5 to "Tiles left") }
     }
-    val tab = if (tabs.any { it.first == vm.tutorTab }) vm.tutorTab else 0
+    val visibleTabs = tabs.filter { "t${it.first}" !in vm.barHidden }
+    val tab = if (visibleTabs.any { it.first == vm.tutorTab }) vm.tutorTab else visibleTabs.firstOrNull()?.first ?: 0
     Column(
         modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
     ) {
         run {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Always shown; greyed out when there is nothing to undo yet.
-                Text(
-                    "↶ Undo", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    color = if (vm.undoCount > 0) Palette.Ink else Palette.InkDim.copy(alpha = .5f),
-                    modifier = Modifier.testTag("undo").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
-                        .clickable(enabled = vm.undoCount > 0) { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-                Text(
-                    "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
-                        .clickable { vm.setTutorCollapsedPref(true) }.padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-                Text(
-                    if (vm.autoPlay) "Auto ■" else "Auto ▶", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    color = if (vm.autoPlay) Color.White else Palette.Ink,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (vm.autoPlay) Palette.Bad else Palette.FeltLight)
-                        .clickable { vm.setAuto(!vm.autoPlay) }.padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-                for ((id, label) in tabs) {
-                    val on = id == tab
-                    Text(
-                        label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                        color = if (on) Palette.OnGold else Palette.Ink,
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) Palette.Gold else Palette.FeltDark)
-                            .clickable { vm.tutorTab = id }.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
+                // In the order chosen in Settings, without the hidden ones.
+                for (id in vm.barOrder) {
+                    if (id in vm.barHidden) continue
+                    when (id) {
+                        // Greyed out when there is nothing to undo yet.
+                        "undo" -> Text(
+                            "↶ Undo", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            color = if (vm.undoCount > 0) Palette.Ink else Palette.InkDim.copy(alpha = .5f),
+                            modifier = Modifier.testTag("undo").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
+                                .clickable(enabled = vm.undoCount > 0) { vm.undo() }.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                        // One tap: full guidance, hints only when asked, or no hints at all.
+                        "level" -> Text(
+                            when (vm.tutorLevel) { TutorLevel.FULL -> "🎓 Full"; TutorLevel.HINTS -> "💡 Hints"; TutorLevel.OFF -> "🔕 No hints" },
+                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
+                            modifier = Modifier.testTag("level-chip").clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
+                                .clickable { vm.cycleTutor() }.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                        "hide" -> Text(
+                            "▲ Hide", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.Ink,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.FeltLight)
+                                .clickable { vm.setTutorCollapsedPref(true) }.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                        "auto" -> Text(
+                            if (vm.autoPlay) "Auto ■" else "Auto ▶", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            color = if (vm.autoPlay) Color.White else Palette.Ink,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (vm.autoPlay) Palette.Bad else Palette.FeltLight)
+                                .clickable { vm.setAuto(!vm.autoPlay) }.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                        else -> tabs.firstOrNull { "t${it.first}" == id }?.let { (tid, label) ->
+                            val on = tid == tab
+                            Text(
+                                label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = if (on) Palette.OnGold else Palette.Ink,
+                                modifier = Modifier.testTag("tab-$tid").clip(RoundedCornerShape(16.dp)).background(if (on) Palette.Gold else Palette.FeltDark)
+                                    .clickable { vm.tutorTab = tid }.padding(horizontal = 12.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

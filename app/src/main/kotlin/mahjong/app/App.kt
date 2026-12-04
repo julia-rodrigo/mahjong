@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,6 +109,24 @@ fun ProgressButton(vm: GameViewModel) {
     }
 }
 
+/** Reorder (▲ ▼) and show or hide the buttons along the top of the game. */
+@Composable
+fun TopBarSettings(vm: GameViewModel) {
+    Text("Put the buttons you use most first. Switch off the ones you don't need. \"💡 Hints on / off\" switches the tutor between full guidance, hints when asked, and no hints.",
+        color = Palette.InkDim, fontSize = 13.sp)
+    vm.barOrder.forEachIndexed { i, id ->
+        val label = BAR_ITEMS.firstOrNull { it.first == id }?.second ?: id
+        val shown = id !in vm.barHidden
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("bar-$id"), verticalAlignment = Alignment.CenterVertically) {
+            Text("${i + 1}. $label", color = if (shown) Palette.Ink else Palette.InkDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            TextButton({ vm.moveBarItem(id, -1) }, enabled = i > 0, modifier = Modifier.testTag("bar-up-$id")) { Text("▲") }
+            TextButton({ vm.moveBarItem(id, 1) }, enabled = i < vm.barOrder.size - 1, modifier = Modifier.testTag("bar-down-$id")) { Text("▼") }
+            Switch(shown, { vm.setBarShown(id, it) }, modifier = Modifier.testTag("bar-show-$id"))
+        }
+    }
+    TextButton(vm::resetBar) { Text("Reset to the usual order") }
+}
+
 /** A row of mutually exclusive choices. */
 @Composable
 fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
@@ -148,6 +167,8 @@ fun SettingsBlock(vm: GameViewModel) {
         "With a limit, the game passes for you when time runs out, as in a real game. It never passes on a winning tile, and there is no limit while the tutor is on Full guidance.",
         color = Palette.InkDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
     )
+    SectionLabel("TOP BAR IN THE GAME")
+    TopBarSettings(vm)
     SectionLabel("EXTRAS")
     Text("Off by default, so the game plays the classic way. Switch on everything at once, or just the extras you want.", color = Palette.InkDim, fontSize = 13.sp)
     @Composable fun extra(title: String, desc: String, on: Boolean, tag: String, enabled: Boolean = true, set: (Boolean) -> Unit) {

@@ -612,6 +612,12 @@ class ScreenshotTest {
             rule.mainClock.advanceTimeBy(250)
         }
         repeat(40) { rule.mainClock.advanceTimeBy(100) }
+        // your win shows the hand types you made, "unlocked"
+        assertTrue("unlocks after a win", vm.unlocks.isNotEmpty())
+        rule.onNodeWithTag("unlock").assertExists()
+        rule.onRoot().captureRoboImage("build/shots/93-unlocked.png")
+        rule.runOnUiThread { vm.unlocks = emptyList() }
+        repeat(5) { rule.mainClock.advanceTimeBy(100) }
         rule.onRoot().captureRoboImage("build/shots/77-ura-revealed.png")
         rule.mainClock.autoAdvance = true
         rule.runOnUiThread { vm.animations = false }
@@ -667,6 +673,51 @@ class ScreenshotTest {
         rule.onAllNodesWithTag("record-row")[0].performClick()
         rule.onNodeWithTag("verdict").assertExists()
         rule.runOnUiThread { vm.records.remove(rec, vm.viewModelScopePublic); vm.screen = Screen.HOME }
+    }
+
+    @Test fun topBarOrderAndHints() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread {
+            vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false
+            vm.resetBar()
+            // hints chip first, Auto hidden
+            repeat(3) { vm.moveBarItem("level", -1) }
+            vm.setBarShown("auto", false)
+            vm.newGame(); vm.startPanel = false
+        }
+        assertEquals("level", vm.barOrder.first())
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        rule.onNodeWithTag("level-chip").assertExists()
+        rule.onAllNodesWithText("Auto ▶").assertCountEquals(0)
+        shot("94-top-bar")
+        // one tap per level: full → hints → off
+        val before = vm.tutorLevel
+        rule.onNodeWithTag("level-chip").performClick()
+        assertTrue(vm.tutorLevel != before)
+        rule.runOnUiThread { vm.setTutorPref(TutorLevel.OFF) }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("💡 Hint").assertCountEquals(0)
+        // a notice clears as soon as you put your tile down
+        rule.runOnUiThread {
+            vm.setTutorPref(TutorLevel.FULL)
+            vm.notice = Banner(999, 1, "Aki declared riichi", "test", "", emptyList(), Palette.Warn)
+            val t = vm.game!!.legalActions(HUMAN).first { it is Action.Discard }
+            vm.humanAct(t)
+        }
+        assertEquals(null, vm.notice)
+        // settings: the list to reorder and hide
+        rule.runOnUiThread { vm.screen = Screen.HOME }
+        rule.waitForIdle()
+        rule.onNodeWithTag("bar-level").performScrollTo()
+        shot("95-top-bar-settings")
+        rule.runOnUiThread { vm.resetBar() }
     }
 
     @Test fun progressScreen() {

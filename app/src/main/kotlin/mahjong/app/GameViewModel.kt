@@ -42,7 +42,7 @@ enum class TutorLevel(val title: String, val blurb: String) {
     OFF("Off", "No advice, only a log of what happens."),
 }
 
-enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 4 s", 4000L), TAP("Until I tap", 0L), OFF("Don't pause", 6000L) }
+enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 3 s", 3000L), TAP("Until I tap", 0L), OFF("Don't pause", 6000L) }
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
@@ -52,6 +52,15 @@ enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, Q
 class SaveData(val state: GameState, val difficulty: String)
 
 const val HUMAN = 0
+
+/** A yaku you just won with, and how many of your wins had it (1 = the first time: newly unlocked). */
+class Unlock(val yaku: mahjong.engine.Yaku, val han: Int, val times: Int)
+
+/** Everything that can go in the game's top bar: id and the name shown in settings. */
+val BAR_ITEMS = listOf(
+    "undo" to "↶ Undo", "level" to "💡 Hints on / off", "hide" to "▲ Hide", "auto" to "Auto ▶ play",
+    "t0" to "Move", "t6" to "My hand", "t1" to "Hand plan", "t2" to "Compare", "t3" to "Safety", "t4" to "Read opponents", "t5" to "Tiles left",
+)
 /** Label of the undo step that returns to the start of a hand. */
 const val DEAL_LABEL = "the deal of"
 val PLAYER_NAMES = listOf("You", "Aki (right)", "Ren (across)", "Sora (left)")
@@ -310,6 +319,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 st.seatWind(w.winner) - Tiles.EAST, st.players[w.winner].riichi, w)
         }
         winStore.add(items, viewModelScope)
+        r.wins.firstOrNull { it.winner == HUMAN }?.let { w ->
+            val mine = winStore.items.filter { it.yours }
+            unlocks = w.score.yaku.map { y -> Unlock(y.yaku, y.han, mine.count { sw -> sw.win.score.yaku.any { it.yaku == y.yaku } }) }
+        }
     }
 
     private fun startFramesIfNeeded(g: Game) {
@@ -436,6 +449,34 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun setDifficultyPref(d: Difficulty) { difficulty = d; prefs.edit().putString("difficulty", d.name).apply() }
     fun setEastOnlyPref(v: Boolean) { eastOnly = v; prefs.edit().putBoolean("eastOnly", v).apply() }
     fun setTutorPref(t: TutorLevel) { tutorLevel = t; hintShown = false; prefs.edit().putString("tutor", t.name).apply() }
+    /** One tap in the top bar: full guidance → hints on request → no hints → full again. */
+    fun cycleTutor() = setTutorPref(when (tutorLevel) { TutorLevel.FULL -> TutorLevel.HINTS; TutorLevel.HINTS -> TutorLevel.OFF; TutorLevel.OFF -> TutorLevel.FULL })
+
+    /** The buttons along the top of the game, in the order you chose; some can be hidden. */
+    var barOrder by mutableStateOf(
+        (prefs.getString("barOrder", null)?.split(",")?.filter { id -> BAR_ITEMS.any { it.first == id } } ?: emptyList())
+            .let { saved -> saved + BAR_ITEMS.map { it.first }.filter { it !in saved } })
+        private set
+    var barHidden by mutableStateOf(prefs.getStringSet("barHidden", emptySet())!!.toSet())
+        private set
+    fun moveBarItem(id: String, by: Int) {
+        val l = barOrder.toMutableList()
+        val i = l.indexOf(id); val j = i + by
+        if (i < 0 || j !in l.indices) return
+        l[i] = l[j]; l[j] = id
+        barOrder = l; prefs.edit().putString("barOrder", l.joinToString(",")).apply()
+    }
+    fun setBarShown(id: String, shown: Boolean) {
+        barHidden = if (shown) barHidden - id else barHidden + id
+        prefs.edit().putStringSet("barHidden", barHidden).apply()
+    }
+    fun resetBar() {
+        barOrder = BAR_ITEMS.map { it.first }; barHidden = emptySet()
+        prefs.edit().remove("barOrder").remove("barHidden").apply()
+    }
+
+    /** After one of your wins: each yaku in the hand and how many times you have made it (shown as "unlocked"). */
+    var unlocks by mutableStateOf<List<Unlock>>(emptyList())
     fun setLabelsPref(v: Boolean) { labels = v; prefs.edit().putBoolean("labels", v).apply() }
     fun finishLesson() { lessonDone = true; prefs.edit().putBoolean("lessonDone", true).apply() }
 
@@ -936,6 +977,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         paused = false
         undoneLabel = null
         eventMark = g.state.events.size
+        // Putting your tile down (or calling) moves the game on: an opponent's riichi or call notice doesn't need a tap.
+        notice = null
         doAct(g, HUMAN, a, humanThought(g, a))
         guideSay = null; guidePick = -1
         resetTurnUi()
@@ -1032,6 +1075,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         paused = false
         undoneLabel = null
         g.nextHand()
+        unlocks = emptyList()
         clearDeals()
         if (g.state.phase != Phase.GAME_END) markHandStart(g)
         peekTable = false
