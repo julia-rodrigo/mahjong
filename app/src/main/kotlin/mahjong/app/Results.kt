@@ -147,7 +147,8 @@ fun HandResultOverlay(vm: GameViewModel, g: Game, w: Dp) {
         }
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.undoCount > 0) BigButton("↶ Undo", vm::undo, Modifier.weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
-            BigButton("Continue", vm::nextHand, Modifier.weight(2f))
+            BigButton("📋 Review", { vm.handReview()?.let { vm.openReview(it) } }, Modifier.weight(1.2f).testTag("open-review"), color = Palette.Blue, textColor = Color.White)
+            BigButton("Continue", vm::nextHand, Modifier.weight(1.6f))
         }
     }
 }
@@ -178,6 +179,9 @@ fun GameOverOverlay(vm: GameViewModel, g: Game) {
             BigButton("↶ Undo my last move", vm::undo, Modifier.fillMaxWidth(), color = Palette.FeltLight, textColor = Palette.Ink)
         }
         Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        BigButton("📋 Review the last hand", { vm.handReview()?.let { vm.openReview(it) } }, Modifier.fillMaxWidth(), color = Palette.Blue, textColor = Color.White)
+        Spacer(Modifier.height(8.dp))
         BigButton("Main menu", vm::quitToHome, Modifier.fillMaxWidth(), color = Palette.FeltLight, textColor = Palette.Ink)
     }
 }

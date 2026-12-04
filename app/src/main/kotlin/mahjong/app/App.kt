@@ -63,6 +63,8 @@ fun App(vm: GameViewModel) {
                     Screen.DRILL -> DrillScreen(vm)
                     Screen.FOCUS -> FocusScreen(vm)
                     Screen.PROGRESS -> ProgressScreen(vm)
+                    Screen.RECORDS -> RecordsScreen(vm)
+                    Screen.REVIEW -> ReviewScreen(vm)
                 }
                 if (vm.splashTip != null) SplashScreen(vm)
             }
@@ -78,6 +80,7 @@ fun App(vm: GameViewModel) {
             Screen.QUIZ -> vm.screen = Screen.HOME
             Screen.DRILL -> vm.screen = Screen.HOME
             Screen.FOCUS -> vm.screen = Screen.HOME
+            Screen.REVIEW -> vm.screen = vm.reviewFrom
             else -> vm.screen = Screen.HOME
         }
     }
@@ -274,6 +277,10 @@ fun HomeScreen(vm: GameViewModel) {
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = vm::openCollection, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
             Text("My winning hands collection (${vm.winStore.items.size})", fontSize = 15.sp, color = Palette.Ink)
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = { vm.screen = Screen.RECORDS }, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("open-records"), shape = RoundedCornerShape(12.dp)) {
+            Text("📒 Record book: hands I saved to study (${vm.records.items.size})", fontSize = 15.sp, color = Palette.Ink)
         }
         HandOfTheHour(vm, 22.dp)
         SectionLabel("PLAYERS AT THE TABLE (NEXT NEW GAME)")

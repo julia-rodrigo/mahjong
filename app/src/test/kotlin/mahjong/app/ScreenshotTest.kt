@@ -625,6 +625,50 @@ class ScreenshotTest {
         assertTrue(vm.progress.data.riichiWins >= 1)
     }
 
+    @Test fun handReviewAndRecordBook() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame(); vm.startPanel = false }
+        var guard = 0
+        // play the hand out: discard the drawn tile (or the tutor's pick), pass on calls
+        while (guard++ < 3000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val g = vm.game!!
+            val st = g.state
+            if (st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) break
+            if (vm.notice != null) rule.runOnUiThread { vm.dismissNotice() }
+            if (HUMAN in g.actors()) rule.runOnUiThread {
+                val acts = g.legalActions(HUMAN)
+                val a = acts.firstOrNull { it is Action.Tsumo || it is Action.Ron }
+                    ?: if (st.phase == Phase.DISCARD) (vm.advice()?.recommended?.takeIf { it is Action.Discard } ?: acts.first { it is Action.Discard }) else Action.Pass
+                vm.humanAct(a)
+            }
+        }
+        assertTrue("hand ended", vm.game!!.state.phase == Phase.HAND_END || vm.game!!.state.phase == Phase.GAME_END)
+        rule.runOnUiThread { vm.notice = null }
+        val rec = vm.handReview()!!
+        println("REVIEW ${rec.title} | ${rec.verdict} | mine=${rec.myDiscards.size} | " + rec.players.joinToString { "${it.name}: ${it.outcome}, ${it.plan}, waits=${it.waits.map { w -> Tiles.name(w.tile) + "x" + w.left }}" })
+        assertEquals(4, rec.players.size)
+        assertTrue("my discards reviewed", rec.myDiscards.isNotEmpty())
+        assertEquals(rec.players.first { it.name == "You" }.discards.size, rec.myDiscards.size)
+        rule.runOnUiThread { vm.openReview(rec) }
+        rule.waitForIdle()
+        shot("90-review")
+        rule.onNodeWithTag("my-discards").performScrollTo()
+        shot("91-review-discards")
+        rule.onNodeWithTag("save-record").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(vm.records.items.any { it.id == rec.id })
+        rule.runOnUiThread { vm.records.setNote(rec, "Kept a pair too long; the tutor broke it earlier.", vm.viewModelScopePublic); vm.screen = Screen.RECORDS }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("record-row")[0].assertExists()
+        shot("92-record-book")
+        // reopen from the record book
+        rule.onAllNodesWithTag("record-row")[0].performClick()
+        rule.onNodeWithTag("verdict").assertExists()
+        rule.runOnUiThread { vm.records.remove(rec, vm.viewModelScopePublic); vm.screen = Screen.HOME }
+    }
+
     @Test fun progressScreen() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
         rule.runOnUiThread {

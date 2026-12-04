@@ -46,7 +46,7 @@ enum class NoticeMode(val title: String, val ms: Long) { SHORT("Pause 4 s", 4000
 
 enum class Speed(val title: String, val delayMs: Long) { SLOW("Slow", 1600L), NORMAL("Normal", 850L), FAST("Fast", 400L) }
 
-enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL, FOCUS, PROGRESS }
+enum class Screen { HOME, LESSON, GAME, GLOSSARY, SCORING, REPLAY, COLLECTION, QUIZ, DRILL, FOCUS, PROGRESS, RECORDS, REVIEW }
 
 @Serializable
 class SaveData(val state: GameState, val difficulty: String)
@@ -205,6 +205,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Where the collection's back button returns to. */
     var collectionFrom = Screen.HOME
     fun openCollection() { collectionFrom = screen; screen = Screen.COLLECTION }
+    /** The hand review being looked at, and where its back button returns to. */
+    var reviewing by mutableStateOf<HandRecord?>(null)
+    var reviewFrom = Screen.HOME
+    fun openReview(r: HandRecord) { reviewing = r; reviewFrom = screen; screen = Screen.REVIEW }
     val viewModelScopePublic get() = viewModelScope
 
     /** Applies an action and records the step for the replay. */
@@ -214,6 +218,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val before = st.events.size
         // Undo goes back to your own decisions: your turns and the moments you could call.
         if (p == HUMAN) saveBeforeMove(g, moveLabel(g, p, a))
+        if (p == HUMAN) logMyDiscard(g, a)
         g.act(p, a)
         if (st.events.size == before && st.phase != Phase.HAND_END) {
             return
@@ -228,6 +233,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         frames.add(Frame.of(st, p, text, if (a == Action.Pass) null else thought))
     }
 
+    /** Your discards this hand, each measured against the tutor's pick (keyed by its place in your discards). */
+    private val myLog = sortedMapOf<Int, DiscardReview>()
+    private var myLogSerial = -1
+    /** The review of the hand that just ended: everyone's tiles, discards, waits and plans. */
+    var lastRecord by mutableStateOf<HandRecord?>(null)
+    val records = RecordStore(File(app.filesDir, "records.json"))
+
+    private fun logMyDiscard(g: Game, a: Action) {
+        val tile = when (a) { is Action.Discard -> a.tile; is Action.Riichi -> a.tile; else -> return }
+        val st = g.state
+        if (st.handSerial != myLogSerial) { myLog.clear(); myLogSerial = st.handSerial }
+        val i = st.players[HUMAN].discards.size
+        // After an undo, later entries belong to moves that were taken back.
+        myLog.keys.filter { it >= i }.forEach { myLog.remove(it) }
+        HandReviewer.reviewDiscard(g, tile)?.let { myLog[i] = it }
+    }
+
+    /** The review of the current finished hand (built once, when the hand ends). */
+    fun handReview(): HandRecord? {
+        val g = game ?: return null
+        val st = g.state
+        if (st.phase != Phase.HAND_END && st.phase != Phase.GAME_END) return null
+        lastRecord?.let { if (it.handName == st.handName) return it }
+        val mine = if (st.handSerial == myLogSerial) myLog.values.toList() else emptyList()
+        return HandReviewer.record(g, mine).also { lastRecord = it }
+    }
+
     /** Hands, wins, streak and roadmap progress, kept on the phone. */
     val progress = ProgressStore(File(app.filesDir, "progress.json"))
     private var handClockSerial = -1
@@ -237,10 +269,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private fun recordProgress() {
         val g = game ?: return
         val st = g.state
-        if (st.handSerial != handClockSerial) { handClockSerial = st.handSerial; handClockMs = System.currentTimeMillis() }
+        if (st.handSerial != handClockSerial) { handClockSerial = st.handSerial; handClockMs = System.currentTimeMillis(); lastRecord = null }
         val gk = prefs.getLong("gameStartedAt", 0L).toString()
         val r = st.result
         if ((st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) && r != null) {
+            runCatching { handReview() }
             val key = "$gk:${st.handSerial}"
             if (key != progress.data.lastHandKey) {
                 val mine = r.wins.firstOrNull { it.winner == HUMAN }
