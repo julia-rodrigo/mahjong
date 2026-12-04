@@ -636,6 +636,36 @@ class ScreenshotTest {
         shot("78-no-yaku")
     }
 
+    @Test fun otherWaysToGroup() {
+        val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
+        rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.newGame(); vm.startPanel = false }
+        var guard = 0
+        while (guard++ < 2000) {
+            rule.waitForIdle()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val st = vm.game!!.state
+            if (st.phase == Phase.DISCARD && st.turn == HUMAN) break
+            if (HUMAN in vm.game!!.actors()) rule.runOnUiThread { vm.humanAct(Action.Pass) }
+        }
+        rule.runOnUiThread {
+            val pl = vm.game!!.state.players[HUMAN]
+            // the hand from the question: 333m 345p 567p 678s + 1m, plus a drawn 9-sou
+            val tiles = Tiles.parse("1333m345567p678s9s")
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = tiles.last()
+            pl.melds.clear()
+            vm.setGroupHandPref(true)
+            vm.dismissNotice()
+            vm.refreshForTest()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("way-label").assertExists()
+        shot("81-grouping-1")
+        rule.onNodeWithTag("next-way").performClick()
+        rule.waitForIdle()
+        shot("82-grouping-2")
+        rule.runOnUiThread { vm.setGroupHandPref(false) }
+    }
+
     @Test fun furitenLabelAndSmallHint() {
         val vm = ViewModelProvider(rule.activity)[GameViewModel::class.java]
         rule.runOnUiThread { vm.splashTip = null; vm.setDealTipsPref(false); vm.aiDelay = 0; vm.animations = false; vm.tutorLevel = TutorLevel.HINTS; vm.newGame(); vm.startPanel = false }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -434,11 +435,21 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
         // In grouped mode the hand is shown as sets, pair, almost-sets and loose tiles, with gaps and coloured underlines.
         val grouped = vm.groupHand
         val doraKinds = st.revealedDora.map { Tiles.doraFor(it) }.toSet()
-        val order: List<Pair<Int, Int>> = remember(hand.toList(), grouped, pl.drawn, pl.melds.size) {
+        // Every way to group these tiles. One tile from winning, each way shows which tiles win with it.
+        val ways = remember(hand.toList(), grouped, pl.drawn, pl.melds.size) {
+            if (!grouped) emptyList()
+            else runCatching {
+                val body = if (hasDrawn) hand.dropLast(1) else hand.toList()
+                mahjong.engine.HandBreakdown.ways(Tiles.counts(body), pl.melds.size)
+            }.getOrDefault(emptyList())
+        }
+        var wayIndex by remember(ways) { mutableIntStateOf(0) }
+        val way = ways.getOrNull(wayIndex)
+        val order: List<Pair<Int, Int>> = remember(hand.toList(), grouped, pl.drawn, pl.melds.size, way) {
             if (!grouped) hand.indices.map { it to -1 }
             else {
                 val body = (if (hasDrawn) hand.indices.toList().dropLast(1) else hand.indices.toList()).toMutableList()
-                val b = mahjong.engine.HandBreakdown.of(Tiles.counts(body.map { hand[it] }), pl.melds.size)
+                val b = way ?: mahjong.engine.HandBreakdown.of(Tiles.counts(body.map { hand[it] }), pl.melds.size)
                 val groups = b.sets.map { it to 0 } + listOfNotNull(b.pair?.let { it to 1 }) + b.partials.map { it.first to 2 } +
                     (if (b.loose.isNotEmpty()) listOf(b.loose.sorted() to 3) else emptyList())
                 val out = ArrayList<Pair<Int, Int>>()
@@ -493,6 +504,20 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                 Box(Modifier.padding(start = 8.dp, top = 5.dp).size(12.dp, 3.dp).background(color))
                 Text(" $label", color = Palette.InkDim, fontSize = 10.sp)
             }
+        }
+        if (grouped && way != null && (ways.size > 1 || way.wins.isNotEmpty())) Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val needs = if (way.wins.isNotEmpty()) "wins on " + way.wins.joinToString(" or ") { Tiles.name(it) }
+                else way.partials.flatMap { it.second }.distinct().sorted().takeIf { it.isNotEmpty() }?.let { n -> "needs " + n.joinToString(", ") { Tiles.name(it) } } ?: ""
+            Text(
+                (if (ways.size > 1) "Grouping ${wayIndex + 1} of ${ways.size}" else "Grouping") + (if (needs.isNotEmpty()) " · $needs" else ""),
+                color = if (way.wins.isNotEmpty()) Palette.Good else Palette.InkDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("way-label"),
+            )
+            if (ways.size > 1) Text("⇄ Other way", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp).testTag("next-way").clip(RoundedCornerShape(12.dp)).background(Palette.FeltLight)
+                    .clickable { wayIndex = (wayIndex + 1) % ways.size }.padding(horizontal = 10.dp, vertical = 4.dp))
         }
         if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) HandWorthLine(vm, pl.score)
     }

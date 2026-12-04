@@ -137,6 +137,28 @@ class BreakdownTest {
         assertEquals(14, total)
     }
 
+    @Test fun readyHandHasSeveralGroupings() {
+        // 333m + 1m: a set and a lone 1-man (wins on 1-man), or a 33m pair and 1-3 man (wins on 2-man)
+        val ways = HandBreakdown.ways(Tiles.counts(Tiles.parse("1333m345567p678s")), 0)
+        val m1 = Tiles.parse("1m")[0]; val m2 = Tiles.parse("2m")[0]
+        assertTrue(ways.any { it.wins == listOf(m1) && Tiles.parse("333m") in it.sets })
+        assertTrue(ways.any { it.wins == listOf(m2) && it.pair == Tiles.parse("33m") })
+        for (w in ways) assertEquals(13, w.sets.flatten().size + (w.pair?.size ?: 0) + w.partials.sumOf { it.first.size } + w.loose.size)
+        // a two-sided wait is one grouping winning on both tiles
+        val two = HandBreakdown.ways(Tiles.counts(Tiles.parse("678m789p66s23p") + List(3) { Tiles.NORTH }), 0)
+        assertEquals(1, two.size)
+        assertEquals(Tiles.parse("14p"), two[0].wins)
+    }
+
+    @Test fun everyGroupingKeepsAllTiles() {
+        val rng = kotlin.random.Random(9)
+        repeat(150) {
+            val g = Game.create(GameConfig(), rng)
+            val c = g.state.players[g.state.dealer].counts()
+            for (b in HandBreakdown.ways(c, 0)) assertEquals(14, b.sets.flatten().size + (b.pair?.size ?: 0) + b.partials.sumOf { it.first.size } + b.loose.size)
+        }
+    }
+
     @Test fun neverLosesTiles() {
         val rng = kotlin.random.Random(4)
         repeat(300) {
