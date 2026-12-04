@@ -111,7 +111,20 @@ class HandNow(
  * What the player's hand is worth in points right now.
  * [points] is what you would receive (the most likely way of winning), [detail] says where it comes from.
  */
-class HandWorth(val title: String, val points: Int?, val detail: String, val sure: Boolean, val recipe: PointsRecipe? = null) {
+class HandWorth(
+    val title: String,
+    /** The base value: what the hand pays the plain way (the cheapest winning tile, or the closest plan). */
+    val points: Int?,
+    val detail: String,
+    val sure: Boolean,
+    val recipe: PointsRecipe? = null,
+    /** The full potential: the best it could pay (best winning tile, self-draw, a bigger plan). Null when it's the same as the base. */
+    val full: Int? = null,
+    val fullDetail: String = "",
+    val fullRecipe: PointsRecipe? = null,
+    /** Extra ways to push the value up, e.g. "Riichi would add 1 han". */
+    val extras: List<String> = emptyList(),
+) {
     companion object {
         private fun ceil100(x: Int) = (x + 99) / 100 * 100
 
@@ -119,6 +132,15 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
         fun estimate(han: Int, dealer: Boolean): Int {
             val base = mahjong.engine.ScoreMath.base(han, 30).base
             return ceil100(base * if (dealer) 6 else 4)
+        }
+
+        /** Ways to add value on top of the hand itself. */
+        private fun extrasFor(pl: mahjong.engine.PlayerState, riichiCounted: Boolean, doraShown: Int): List<String> = buildList {
+            val closed = pl.melds.all { it.type == mahjong.engine.MeldType.CLOSED_KAN }
+            if (closed && !pl.riichi && !riichiCounted) add("Riichi: +1 han, and a chance at ura dora when you win")
+            if (pl.riichi || riichiCounted) add("Ura dora: when a riichi hand wins, extra bonus tiles are turned over (+1 han each one you hold)")
+            if (closed) add("Tsumo (self-draw) with a closed hand: +1 han")
+            if (doraShown > 0) add("Drawing a dora tile and keeping it: +1 han each")
         }
 
         fun of(g: Game, counts: IntArray, sh: Int, handSize: Int, plans: List<HandPlan>, readyDiscards: Map<Int, List<Int>>): HandWorth? {
@@ -142,30 +164,50 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
                 val rons = vals.mapNotNull { it.ron }
                 val tsus = vals.mapNotNull { it.tsumo }
                 if (rons.isEmpty() && tsus.isEmpty()) return HandWorth("Ready, but no yaku", null, "You cannot win yet: declare riichi or change the hand to get a yaku.", true)
-                val best = vals.filter { it.ron != null || it.tsumo != null }.maxBy { it.ron ?: it.tsumo ?: 0 }
+                val winning = vals.filter { it.ron != null || it.tsumo != null }
+                val best = winning.maxBy { it.ron ?: it.tsumo ?: 0 }
+                val cheap = winning.minBy { it.ron ?: it.tsumo ?: 0 }
                 val needRiichi = vals.any { it.withRiichi } && !pl.riichi
+                val bestAll = winning.maxOf { maxOf(it.ron ?: 0, it.tsumo ?: 0) }
+                val base = cheap.ron ?: cheap.tsumo
                 return HandWorth(
                     "If you win" + if (needRiichi) " (after riichi)" else "",
-                    best.ron ?: best.tsumo,
-                    (if (rons.isNotEmpty()) "Ron ${range(rons)}" else "") + (if (tsus.isNotEmpty()) (if (rons.isNotEmpty()) " · " else "") + "Tsumo ${range(tsus)}" else "") + " · " + best.desc,
+                    base,
+                    (if (cheap.ron != null) "Ron" else "Tsumo") + " on ${mahjong.engine.Tiles.name(cheap.tile)} · " + cheap.desc,
                     true,
-                    PointsRecipe.forWait(g, counts, pl.melds, best.tile, dealer),
+                    PointsRecipe.forWait(g, counts, pl.melds, cheap.tile, dealer),
+                    full = bestAll.takeIf { base == null || it > base },
+                    fullDetail = (if (rons.isNotEmpty()) "Ron ${range(rons)}" else "") + (if (tsus.isNotEmpty()) (if (rons.isNotEmpty()) " · " else "") + "Tsumo ${range(tsus)}" else "") +
+                        " · best: ${mahjong.engine.Tiles.name(best.tile)}, " + best.desc,
+                    fullRecipe = PointsRecipe.forWait(g, counts, pl.melds, best.tile, dealer),
+                    extras = extrasFor(pl, needRiichi, st.revealedDora.size),
                 )
             }
             // On your turn, one discard from ready: what the best ready discard is worth.
             if (handSize == 14 && readyDiscards.isNotEmpty()) {
+                // Base: the discard whose cheapest winning tile pays most. Full: the best wait of any ready discard.
                 var bestTile = -1; var bestVal: WaitValue? = null
+                var baseTile = -1; var baseVal: WaitValue? = null
                 for (k in readyDiscards.keys) {
                     val c = counts.copyOf().also { it[k]-- }
-                    for (v in Reader.waitValues(g, HUMAN, c, pl.melds)) {
-                        val pts = v.ron ?: v.tsumo ?: continue
-                        if (pts > (bestVal?.let { it.ron ?: it.tsumo } ?: -1)) { bestVal = v; bestTile = k }
-                    }
+                    val vs = Reader.waitValues(g, HUMAN, c, pl.melds).filter { (it.ron ?: it.tsumo) != null }
+                    for (v in vs) if (v.ron ?: v.tsumo!! > (bestVal?.let { it.ron ?: it.tsumo } ?: -1)) { bestVal = v; bestTile = k }
+                    val low = vs.minByOrNull { it.ron ?: it.tsumo!! } ?: continue
+                    if (low.ron ?: low.tsumo!! > (baseVal?.let { it.ron ?: it.tsumo } ?: -1)) { baseVal = low; baseTile = k }
                 }
                 val bv = bestVal ?: return HandWorth("One discard from ready", null, "No discard gives a hand with a yaku yet: riichi would give it one.", false)
-                return HandWorth("Discard ${mahjong.engine.Tiles.name(bestTile)} → ready, worth up to", bv.ron ?: bv.tsumo,
-                    (if (bv.withRiichi) "with riichi · " else "") + bv.desc, true,
-                    PointsRecipe.forWait(g, counts.copyOf().also { it[bestTile]-- }, pl.melds, bv.tile, dealer))
+                val lv = baseVal ?: bv
+                if (baseVal == null) baseTile = bestTile
+                val basePts = lv.ron ?: lv.tsumo
+                val bestPts = bv.ron ?: bv.tsumo
+                return HandWorth("Discard ${mahjong.engine.Tiles.name(baseTile)} → ready, worth", basePts,
+                    (if (lv.withRiichi) "with riichi · " else "") + "${if (lv.ron != null) "Ron" else "Tsumo"} on ${mahjong.engine.Tiles.name(lv.tile)} · " + lv.desc, true,
+                    PointsRecipe.forWait(g, counts.copyOf().also { it[baseTile]-- }, pl.melds, lv.tile, dealer),
+                    full = bestPts.takeIf { basePts == null || (it ?: 0) > basePts },
+                    fullDetail = "Discard ${mahjong.engine.Tiles.name(bestTile)}, then win on ${mahjong.engine.Tiles.name(bv.tile)} · " + (if (bv.withRiichi) "with riichi · " else "") + bv.desc,
+                    fullRecipe = PointsRecipe.forWait(g, counts.copyOf().also { it[bestTile]-- }, pl.melds, bv.tile, dealer),
+                    extras = extrasFor(pl, bv.withRiichi, st.revealedDora.size),
+                )
             }
             // Not ready: the closest winning hand, estimated.
             val plan = plans.firstOrNull() ?: run {
@@ -176,12 +218,31 @@ class HandWorth(val title: String, val points: Int?, val detail: String, val sur
                 Planner.plans(g, HUMAN, counts.copyOf().also { it[k]-- }, pl.melds, 1).firstOrNull()
             } ?: return null
             val away = plan.needed.size
+            val closed = pl.melds.all { it.type == mahjong.engine.MeldType.CLOSED_KAN }
+            // The full potential: the plan worth the most, even if it needs more tiles.
+            val big = plans.maxByOrNull { it.han }?.takeIf { it.han > plan.han }
+            val top = big ?: plan
+            // On top of that: riichi (if not already counted) and a self-draw, for a closed hand.
+            val addRiichi = closed && !pl.riichi && !top.needsRiichi
+            val fullHan = top.han + (if (addRiichi) 1 else 0) + (if (closed) 1 else 0)
+            val fullPts = estimate(fullHan, dealer)
+            val fullText = buildString {
+                append("${top.label} (${top.han} han)")
+                if (addRiichi) append(" + Riichi")
+                if (closed) append(" + Tsumo")
+                append(" = $fullHan han")
+                if (big != null) append(" · ${big.needed.size} more tile${if (big.needed.size == 1) "" else "s"} to win")
+            }
             return HandWorth(
                 "Closest win worth",
                 estimate(plan.han, dealer),
                 "${plan.label}${if (plan.needsRiichi) " (with riichi)" else ""} · ${plan.han} han · $away more tile${if (away == 1) "" else "s"} to win",
                 false,
-                PointsRecipe.estimate(plan, dealer, pl.melds.all { it.type == mahjong.engine.MeldType.CLOSED_KAN }),
+                PointsRecipe.estimate(plan, dealer, closed),
+                full = fullPts.takeIf { it > estimate(plan.han, dealer) },
+                fullDetail = fullText,
+                fullRecipe = if (fullHan == top.han) PointsRecipe.estimate(top, dealer, closed) else null,
+                extras = extrasFor(pl, plan.needsRiichi, st.revealedDora.size),
             )
         }
     }

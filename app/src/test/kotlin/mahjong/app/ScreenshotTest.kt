@@ -801,6 +801,18 @@ class ScreenshotTest {
         println("WORTH NOTE ${vm.worthNote} | ${vm.handNow?.value?.title} ${vm.handNow?.value?.points}")
         rule.waitForIdle()
         shot("96-kan-worth-note")
+        // the 💰 line shows the base value; a tap opens the full potential
+        rule.runOnUiThread { vm.notice = null }
+        val hw = vm.handNow!!.value!!
+        println("BASE ${hw.points} ${hw.detail} | FULL ${hw.full} ${hw.fullDetail} | ${hw.extras}")
+        hw.full?.let { f -> assertTrue("full is more than base", f > (hw.points ?: 0)) }
+        rule.onNodeWithTag("worth-full", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("hand-worth").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("worth-full", useUnmergedTree = true).assertExists()
+        shot("100-full-potential")
+        rule.onNodeWithTag("hand-worth").performClick()
+        rule.waitForIdle()
         // and a discard right after works with no Start press
         rule.runOnUiThread { vm.game!!.legalActions(HUMAN).firstOrNull { it is Action.Discard }?.let { vm.humanAct(it) } }
         assertFalse(vm.startPanel)

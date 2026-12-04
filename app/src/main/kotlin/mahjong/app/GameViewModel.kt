@@ -100,6 +100,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var selectedTile by mutableIntStateOf(-1)
     var riichiMode by mutableStateOf(false)
     var hintShown by mutableStateOf(false)
+    /** The 💰 line opened to show the hand's full potential, not just its base value. */
+    var worthOpen by mutableStateOf(false)
     /** Index into the hand's event log of the first event the player has not been told about. */
     var eventMark by mutableIntStateOf(0)
         private set

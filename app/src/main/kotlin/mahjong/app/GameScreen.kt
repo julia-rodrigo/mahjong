@@ -89,7 +89,7 @@ fun GameScreen(vm: GameViewModel) {
         val h = maxHeight.value
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
-        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) 44f else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
+        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) (if (vm.worthOpen) 150f else 44f) else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
         // The starting-hand panel needs room for its title, shuffle options and pinned buttons.
         val panelMin = if (vm.startPanel) 300f else if (vm.tutorCollapsed) 60f else 190f
         val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
@@ -685,34 +685,65 @@ private fun HandWorthLine(vm: GameViewModel, score: Int) {
         return
     }
     val w = vm.handNow?.value
-    Row(
-        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp).clip(RoundedCornerShape(10.dp))
-            .background(Palette.Panel).clickable { vm.openScoring() }.padding(horizontal = 10.dp, vertical = 4.dp).testTag("hand-worth"),
-        verticalAlignment = Alignment.CenterVertically,
+    val canOpen = w != null && (w.full != null || w.extras.isNotEmpty())
+    Column(
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Panel)
+            .then(if (vm.worthOpen && w != null) Modifier.border(1.dp, Palette.Gold.copy(alpha = .6f), RoundedCornerShape(10.dp)) else Modifier),
     ) {
-        Text("💰", fontSize = 16.sp)
-        Column(Modifier.weight(1f).padding(start = 6.dp)) {
-            if (w == null) Text("Working out what your hand is worth…", color = Palette.InkDim, fontSize = 12.sp)
-            else {
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        append(w.title)
-                        w.points?.let { p ->
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = if (w.sure) Palette.Gold else Palette.Ink, fontWeight = FontWeight.Black)) {
-                                append("  ${if (w.sure) "" else "≈ "}${fmt(p)} pts")
+        // The base value: what the hand pays the plain way. Tap for the full potential.
+        Row(
+            Modifier.fillMaxWidth().clickable { if (canOpen) vm.worthOpen = !vm.worthOpen else vm.openScoring() }
+                .padding(horizontal = 10.dp, vertical = 4.dp).testTag("hand-worth"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("💰", fontSize = 16.sp)
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                if (w == null) Text("Working out what your hand is worth…", color = Palette.InkDim, fontSize = 12.sp)
+                else {
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(w.title)
+                            w.points?.let { p ->
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = if (w.sure) Palette.Gold else Palette.Ink, fontWeight = FontWeight.Black)) {
+                                    append("  ${if (w.sure) "" else "≈ "}${fmt(p)} pts")
+                                }
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.InkDim, fontWeight = FontWeight.Normal)) { append("  → ${fmt(score + p)}") }
                             }
-                            withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.InkDim, fontWeight = FontWeight.Normal)) { append("  → ${fmt(score + p)}") }
-                        }
-                    },
-                    color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-                Text(w.detail, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                vm.worthNote?.let { Text(it, color = if (it.startsWith("↑")) Palette.Good else Palette.Bad, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 2, modifier = Modifier.testTag("worth-note")) }
+                        },
+                        color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    Text(w.detail, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    vm.worthNote?.let { Text(it, color = if (it.startsWith("↑")) Palette.Good else Palette.Bad, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 2, modifier = Modifier.testTag("worth-note")) }
+                }
             }
+            if (canOpen) Text(if (vm.worthOpen) "▴" else "▾", color = Palette.Gold, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 4.dp))
+            WhatIfButton(vm)
+            w?.recipe?.let { RecipeButton(vm, it, w.title) }
         }
-        WhatIfButton(vm)
-        w?.recipe?.let { RecipeButton(vm, it, w.title) }
+        if (vm.worthOpen && w != null) Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 10.dp, bottom = 6.dp).testTag("worth-full")) {
+            Text("That's the base value: the plain way to win this hand.", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp)
+            if (w.full != null) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append("Full potential  ")
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Good, fontWeight = FontWeight.Black)) { append("${if (w.sure) "" else "≈ "}${fmt(w.full)} pts") }
+                            w.points?.let { b -> withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.InkDim, fontWeight = FontWeight.Normal)) { append("  (+${fmt(w.full - b)})") } }
+                        },
+                        color = Palette.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    )
+                    Text(w.fullDetail, color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp)
+                }
+                w.fullRecipe?.let { RecipeButton(vm, it, "Full potential") }
+            }
+            if (w.extras.isNotEmpty()) {
+                Text("Ways to add more:", color = Palette.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                for (e in w.extras) Text("•  $e", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp)
+            }
+            Text("📖 How scoring works", color = Palette.Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.openScoring() }.padding(vertical = 2.dp))
+        }
     }
 }
 
