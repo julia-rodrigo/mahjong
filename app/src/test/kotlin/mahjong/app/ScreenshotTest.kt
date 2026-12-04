@@ -137,6 +137,13 @@ class ScreenshotTest {
         rule.onNodeWithTag("reshuffle").performClick()
         rule.onNodeWithTag("reshuffle").performClick()
         assertTrue("reshuffled", vm.game!!.state.players[HUMAN].hand.toList() != firstHand)
+        // ◀ goes back a deal, ▶ forward again
+        val third = vm.game!!.state.players[HUMAN].hand.toList()
+        rule.onNodeWithTag("deal-back").performClick()
+        assertTrue("back a deal", vm.dealIndex == vm.dealCount - 2)
+        shot("84-deal-back-forward")
+        rule.onNodeWithTag("deal-forward").performClick()
+        assertEquals(third, vm.game!!.state.players[HUMAN].hand.toList())
         assertEquals(hn, vm.game!!.state.handName)
         assertEquals(2, vm.reshuffles)
         assertEquals(3, vm.dealCount)
@@ -589,6 +596,12 @@ class ScreenshotTest {
         val r = vm.game!!.state.result!!
         println("URA ${r.uraIndicators} score=${r.wins.firstOrNull()?.score}")
         assertTrue("ura-dora counted", r.wins[0].score.uraDora >= 1)
+        // the hand ending plays out before the results: "Tsumo!" with the tile
+        var e = 0
+        while (rule.onAllNodesWithTag("end-stage").fetchSemanticsNodes().isEmpty() && e++ < 100) rule.mainClock.advanceTimeBy(50)
+        repeat(12) { rule.mainClock.advanceTimeBy(50) }
+        rule.onNodeWithTag("end-stage").assertExists()
+        rule.onRoot().captureRoboImage("build/shots/83-tsumo-stage.png")
         // watch the reveal frame by frame
         var t = 0
         while (rule.onAllNodesWithTag("dora-reveal").fetchSemanticsNodes().isEmpty() && t++ < 200) rule.mainClock.advanceTimeBy(50)

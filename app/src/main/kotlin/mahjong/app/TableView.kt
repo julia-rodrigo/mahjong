@@ -256,7 +256,10 @@ fun isMeldHidden(p: Pending, seat: Int, i: Int) = key(seat, i) in p.hideMeld
 /** A tile in flight between two places on screen (root coordinates, px). */
 class Flight(val kind: Int, val faceDown: Boolean, val from: Rect, val to: Rect, val landscape: Boolean, val faceTurn: Int)
 
-class Callout(val id: Long, val seat: Int, val text: String, val color: Color)
+class Callout(val id: Long, val seat: Int, val text: String, val color: Color, val big: Boolean = false)
+
+/** The pause at the end of a hand, before the results: who won and on which tile, or that it was a draw. */
+class EndStage(val icon: String, val title: String, val body: String, val tile: Int, val color: Color)
 
 /** A large notice about something important an opponent just did. */
 class Banner(val id: Long, val seat: Int, val title: String, val body: String, val tilesLabel: String, val tiles: List<Int>, val color: Color)
@@ -269,6 +272,9 @@ class TableAnimator {
     val progress = Animatable(0f)
     val callouts = mutableStateListOf<Callout>()
     var endShown by mutableStateOf(true)
+    /** Shown on the table while the hand's ending plays out; tap to go straight to the results. */
+    var endStage by mutableStateOf<EndStage?>(null)
+    @Volatile var skipEnd = false
     var nextId = 0L
     /** Number of flights started, for tests. */
     var flightsPlayed = 0
@@ -287,7 +293,9 @@ class TableAnimator {
         serial = st.handSerial
         shown = st.events.size
         flight = null
-        endShown = true
+        // A hand already over when we start shows its results at once; otherwise its ending is still to play.
+        endShown = st.phase == Phase.HAND_END || st.phase == Phase.GAME_END
+        endStage = null
         callouts.clear()
     }
 
@@ -296,7 +304,7 @@ class TableAnimator {
         tableOrigin.x + (b.x + b.w) * density, tableOrigin.y + (b.y + b.h) * density,
     )
 
-    fun callout(seat: Int, text: String, color: Color) { callouts.add(Callout(nextId++, seat, text, color)) }
+    fun callout(seat: Int, text: String, color: Color, big: Boolean = false) { callouts.add(Callout(nextId++, seat, text, color, big)) }
 
     private suspend fun fly(f: Flight, ms: Int) {
         flight = f
@@ -315,7 +323,7 @@ class TableAnimator {
             val events = st.events
             if (!enabled()) {
                 shown = events.size
-                endShown = true
+                endShown = st.phase == Phase.HAND_END || st.phase == Phase.GAME_END
                 delay(30)
                 continue
             }
@@ -327,14 +335,57 @@ class TableAnimator {
                 runCatching { play(game, shown, speed) }
                 shown++
             } else if ((st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) && !endShown) {
-                val r = st.result
-                if (r != null) {
-                    if (r.isDraw) callout(-1, "Draw", Palette.Blue)
-                    for (w in r.wins) callout(w.winner, if (w.loser < 0) "Tsumo!" else "Ron!", Palette.Bad)
-                }
-                delay(1300)
+                runCatching { playEnd(game) }
+                endStage = null
                 endShown = true
             } else delay(30)
+        }
+    }
+
+    /** Waits [ms], or less if the player taps to skip. */
+    private suspend fun pause(ms: Long) {
+        var left = ms
+        while (left > 0 && !skipEnd) { delay(50); left -= 50 }
+    }
+
+    /**
+     * The end of a hand, slowed down: the winning tile is taken from the discards (ron) or shown (tsumo),
+     * the winner calls it out, and a card says what happened. A draw gets its own card. Then the results.
+     */
+    private suspend fun playEnd(game: Game) {
+        skipEnd = false
+        val st = game.state
+        val r = st.result ?: return
+        val g = geo
+        if (r.isDraw) {
+            val ready = (0 until 4).filter { r.tenpai.getOrElse(it) { false } }
+            endStage = EndStage("🤝", "Draw: the wall is empty",
+                "Nobody won this hand. Ready: " + (ready.joinToString(", ") { SHORT_NAMES[it] }.ifEmpty { "nobody" }) + ".", -1, Palette.Blue)
+            pause(2600)
+            return
+        }
+        for (w in r.wins) {
+            val ron = w.loser >= 0
+            val who = SHORT_NAMES[w.winner]
+            endStage = EndStage(if (ron) "🀄" else "✋", if (ron) "Ron!" else "Tsumo!",
+                if (ron) "$who ${if (w.winner == HUMAN) "win" else "wins"} on ${SHORT_NAMES[w.loser]}'s ${Tiles.name(w.winTile)}."
+                else "$who drew the winning tile: ${Tiles.name(w.winTile)}.", w.winTile, Palette.Bad)
+            pause(350)
+            callout(w.winner, if (ron) "Ron!" else "Tsumo!", Palette.Bad, big = true)
+            // Ron: the winning tile slides out of the discards to the winner.
+            if (ron && g != null && !skipEnd) runCatching {
+                val lp = st.players[w.loser]
+                val from = toRoot(g.pondSlotOf(w.loser, lp.discards, maxOf(lp.discards.size - 1, 0)).box)
+                val to: Rect = if (w.winner == HUMAN) handRects[st.players[HUMAN].hand.size - 1] ?: handRects.values.maxBy { it.left }
+                else {
+                    val pl = st.players[w.winner]
+                    val conc = pl.hand.size - (if (pl.drawn >= 0) 1 else 0)
+                    toRoot(g.strip(w.winner, conc, true, pl.melds).first { it.role == ItemRole.DRAWN }.at.box)
+                }
+                pause(300)
+                fly(Flight(w.winTile, false, from, to, false, 0), 700)
+            }
+            pause(if (r.wins.size > 1) 1700 else 2400)
         }
     }
 
@@ -554,8 +605,8 @@ fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: Table
 private fun CalloutBubble(c: Callout, g: TableGeometry, anim: TableAnimator) {
     val scale = remember { Animatable(.4f) }
     LaunchedEffect(c.id) {
-        scale.animateTo(1f, tween(180))
-        delay(900)
+        scale.animateTo(if (c.big) 1.35f else 1f, tween(if (c.big) 260 else 180))
+        delay(if (c.big) 2600 else 900)
         anim.callouts.remove(c)
     }
     val (cx, cy) = when (c.seat) {

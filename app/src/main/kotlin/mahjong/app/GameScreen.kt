@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
@@ -123,6 +124,9 @@ fun GameScreen(vm: GameViewModel) {
         }
         FlightLayer(anim, vm.labels)
 
+        // The end of the hand plays out on the table before the results: who won and on which tile, or a draw.
+        val stage = anim.endStage
+        if ((st.phase == Phase.HAND_END || st.phase == Phase.GAME_END) && !anim.endShown && stage != null) EndStageCard(vm, stage) { anim.skipEnd = true }
         key(v) {
             if (st.phase == Phase.HAND_END && anim.endShown) {
                 if (vm.peekTable) {
@@ -139,6 +143,28 @@ fun GameScreen(vm: GameViewModel) {
     if (vm.goalPicker) GoalPickerDialog(vm)
     if (doraHelp) DoraDialog(vm, g) { doraHelp = false }
     if (vm.askUndoPrevious) UndoPreviousDialog(vm, st.handName)
+}
+
+/** The pause before the results: "Ron!", "Tsumo!" or "Draw", with the tile. Tap to skip. */
+@Composable
+private fun EndStageCard(vm: GameViewModel, s: EndStage, skip: () -> Unit) {
+    val scale = remember(s) { androidx.compose.animation.core.Animatable(.6f) }
+    LaunchedEffect(s) { scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .55f)) }
+    Box(Modifier.fillMaxSize().clickable(onClick = skip).testTag("end-stage"), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.padding(top = 70.dp, start = 24.dp, end = 24.dp).scale(scale.value).clip(RoundedCornerShape(16.dp))
+                .background(Palette.Panel).border(3.dp, s.color, RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.icon, fontSize = 30.sp)
+                Text(s.title, color = s.color, fontSize = 28.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 10.dp))
+                if (s.tile >= 0) TileView(s.tile, 34.dp, labels = vm.labels, outline = Palette.Gold)
+            }
+            Text(s.body, color = Palette.Ink, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+            Text("Tap to see the results ▶", color = Palette.InkDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
 }
 
 /** "2 tiles from ready", "ready!" and so on, with a colour: green when ready, gold when close. */
@@ -269,9 +295,14 @@ private fun StartPanel(vm: GameViewModel, handName: String, modifier: Modifier) 
                 modifier = Modifier.testTag("deal-ready").padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 4.dp))
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (vm.canReshuffle) BigButton("🔀 Reshuffle", vm::reshuffle,
-                Modifier.testTag("reshuffle").weight(1f), color = Palette.FeltLight, textColor = Palette.Ink)
-            BigButton("🎯 Goal", { vm.goalPicker = true }, Modifier.testTag("choose-goal").weight(.8f), color = Palette.FeltLight, textColor = Palette.Ink)
+            // ◀ back to the previous deal, ▶ forward again: shown once you have reshuffled.
+            if (vm.canReshuffle && vm.dealCount > 1) BigButton("◀", { vm.goToDeal(vm.dealIndex - 1) }, Modifier.testTag("deal-back").width(40.dp),
+                color = if (vm.dealIndex > 0) Palette.FeltLight else Palette.Panel, textColor = if (vm.dealIndex > 0) Palette.Ink else Palette.InkDim)
+            if (vm.canReshuffle) BigButton(if (vm.dealCount > 1) "🔀 Shuffle" else "🔀 Reshuffle", vm::reshuffle,
+                Modifier.testTag("reshuffle").weight(if (vm.dealCount > 1) 1.15f else 1f), color = Palette.FeltLight, textColor = Palette.Ink)
+            if (vm.canReshuffle && vm.dealCount > 1) BigButton("▶", { vm.goToDeal(vm.dealIndex + 1) }, Modifier.testTag("deal-forward").width(40.dp),
+                color = if (vm.dealIndex < vm.dealCount - 1) Palette.FeltLight else Palette.Panel, textColor = if (vm.dealIndex < vm.dealCount - 1) Palette.Ink else Palette.InkDim)
+            BigButton(if (vm.canReshuffle && vm.dealCount > 1) "🎯" else "🎯 Goal", { vm.goalPicker = true }, Modifier.testTag("choose-goal").weight(if (vm.canReshuffle && vm.dealCount > 1) .45f else .8f), color = Palette.FeltLight, textColor = Palette.Ink)
             BigButton("Start ▶", { vm.startPanel = false }, Modifier.testTag("start-hand").weight(1f))
         }
     }
@@ -503,6 +534,32 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
             for ((label, color) in listOf("set" to Palette.Good, "pair" to Palette.Blue, "almost" to Palette.Warn, "loose" to Palette.InkDim)) {
                 Box(Modifier.padding(start = 8.dp, top = 5.dp).size(12.dp, 3.dp).background(color))
                 Text(" $label", color = Palette.InkDim, fontSize = 10.sp)
+            }
+        }
+        // While you wait for your turn: the tiles that would help next (with "Tiles from ready" on).
+        if (vm.tutorLevel != TutorLevel.OFF && vm.showReady && !(grouped && way?.wins?.isNotEmpty() == true)) {
+            val need = remember(hand.toList(), pl.melds.size) {
+                runCatching {
+                    val c = Tiles.counts(hand)
+                    if (c.sum() + pl.melds.size * 3 != 13) return@runCatching null
+                    val sh = mahjong.engine.Shanten.shanten(c, pl.melds.size)
+                    if (sh > 2) return@runCatching null
+                    val tiles = if (sh == 0) mahjong.engine.Shanten.waits(c.copyOf(), pl.melds.size)
+                    else (0 until Tiles.KINDS).filter { k -> c[k] < 4 && run { c[k]++; val n = mahjong.engine.Shanten.shanten(c, pl.melds.size); c[k]--; n < sh } }
+                    if (tiles.isEmpty()) null else sh to tiles
+                }.getOrNull()
+            }
+            if (need != null) Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp).horizontalScroll(rememberScrollState()).testTag("need-next"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (need.first == 0) "Wins on" else "Tiles you need next", color = if (need.first == 0) Palette.Good else Palette.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                for (k in need.second) {
+                    Column(Modifier.padding(start = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        TileView(k, 20.dp, labels = vm.labels, dim = unseen != null && unseen[k] == 0)
+                        if (unseen != null) Text("×${unseen[k]}", color = if (unseen[k] == 0) Palette.Bad else Palette.InkDim, fontSize = 9.sp, lineHeight = 10.sp)
+                    }
+                }
             }
         }
         if (grouped && way != null && (ways.size > 1 || way.wins.isNotEmpty())) Row(
