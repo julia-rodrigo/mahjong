@@ -931,7 +931,20 @@ class ScreenshotTest {
         println("SEVEN $label")
         assertTrue("grouped as Seven Pairs", label.contains("Seven Pairs"))
         shot("85-seven-pairs")
-        rule.runOnUiThread { vm.chooseTarget(null); vm.setGroupHandPref(false) }
+        // like with like: triplets together, runs together, every pair together, then almost-runs and loose tiles
+        rule.runOnUiThread {
+            vm.chooseTarget(null)
+            val pl = vm.game!!.state.players[HUMAN]
+            val tiles = Tiles.parse("555m234p77p99s46s1z2z3s")   // triplet, run, 2 pairs, almost, loose, + drawn
+            pl.hand.clear(); pl.hand.addAll(tiles); pl.drawn = tiles.last()
+            vm.setGroupHandPref(true)
+            vm.refreshForTest()
+        }
+        rule.waitForIdle()
+        for (k in listOf("triplet", "run", "pair", "loose")) rule.onNodeWithTag("group-$k").assertExists()
+        rule.onNodeWithText("2 pairs", useUnmergedTree = true).assertExists()
+        shot("102-grouped-by-kind")
+        rule.runOnUiThread { vm.setGroupHandPref(false) }
     }
 
     @Test fun furitenLabelAndSmallHint() {

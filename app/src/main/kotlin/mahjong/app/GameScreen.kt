@@ -90,7 +90,7 @@ fun GameScreen(vm: GameViewModel) {
         val h = maxHeight.value
         val handTile = minOf((w - 16f) / 14.6f, 44f)
         val meldTile = handTile * .7f
-        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f) + (if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) (if (vm.worthOpen) 150f else 44f) else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
+        val fixed = 44f + 54f + (meldTile * 1.36f + 12f) + (handTile * 1.36f + 40f + (if (vm.groupHand) 10f else 0f)) + (if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) (if (vm.worthOpen) 150f else 44f) else 0f) + (if (vm.guided && vm.guideSay != null) 120f else 0f)
         // The starting-hand panel needs room for its title, shuffle options and pinned buttons.
         val panelMin = if (vm.startPanel) 300f else if (vm.tutorCollapsed) 60f else 190f
         val geo = remember(w, h, panelMin) { TableGeometry.fit(w - 4f, h - fixed - panelMin) }
@@ -537,60 +537,77 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
             else {
                 val body = (if (hasDrawn) hand.indices.toList().dropLast(1) else hand.indices.toList()).toMutableList()
                 val b = way ?: mahjong.engine.HandBreakdown.of(Tiles.counts(body.map { hand[it] }), pl.melds.size)
-                // Seven Pairs: each pair is a finished part, so it gets the green "set" line.
-                val groups = b.sets.map { it to 0 } + b.pairs7.map { it to 0 } + listOfNotNull(b.pair?.let { it to 1 }) + b.partials.map { it.first to 2 } +
-                    (if (b.loose.isNotEmpty()) listOf(b.loose.sorted() to 3) else emptyList())
+                // Like with like: triplets, then runs, then every pair, then almost-runs, then the loose tiles.
+                // Seven Pairs: each pair is a finished part (G_PAIR_DONE, green).
+                fun isTriplet(t: List<Int>) = t.size >= 3 && t.all { it == t[0] }
+                val partialPairs = b.partials.map { it.first }.filter { it.size == 2 && it[0] == it[1] }
+                val partialRuns = b.partials.map { it.first }.filterNot { it.size == 2 && it[0] == it[1] }
+                val groups = b.sets.filter { isTriplet(it) }.map { it to G_TRIPLET } + b.sets.filterNot { isTriplet(it) }.map { it to G_RUN } +
+                    b.pairs7.map { it to G_PAIR_DONE } + listOfNotNull(b.pair?.let { it to G_PAIR }) + partialPairs.map { it to G_PAIR } +
+                    partialRuns.map { it to G_ALMOST } + (if (b.loose.isNotEmpty()) listOf(b.loose.sorted() to G_LOOSE) else emptyList())
                 val out = ArrayList<Pair<Int, Int>>()
                 groups.forEachIndexed { gid, (tiles, type) ->
-                    for (k in tiles) body.firstOrNull { hand[it] == k }?.let { idx -> body.remove(idx); out.add(idx to gid * 4 + type) }
+                    for (k in tiles) body.firstOrNull { hand[it] == k }?.let { idx -> body.remove(idx); out.add(idx to gid * 8 + type) }
                 }
-                for (idx in body) out.add(idx to 99 * 4 + 3)
+                for (idx in body) out.add(idx to 99 * 8 + G_LOOSE)
                 if (hasDrawn) out.add(hand.size - 1 to -1)
                 out
             }
         }
         val gapCount = if (grouped) order.zipWithNext().count { (a, b) -> a.second != b.second } else 0
         val tw = if (grouped) tileW * (14.6f / (14.6f + gapCount * .25f)) else tileW
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
-            order.forEachIndexed { pos, (i, gkey) ->
-                val t = hand[i]
-                val isDrawn = hasDrawn && i == hand.size - 1
-                if (isDrawn) Spacer(Modifier.width(tw * .3f))
-                else if (grouped && pos > 0 && order[pos - 1].second != gkey) Spacer(Modifier.width(tw * .25f))
-                val selected = vm.selectedTile == t && allowed.isNotEmpty()
-                val canTap = t in allowed
-                val invisible = isDrawn && pending.hideDrawn[HUMAN]
-                Column(
-                    Modifier.offset(y = if (selected) (-10).dp else 0.dp)
-                        .onGloballyPositioned { c -> anim.handRects[i] = c.boundsInRoot() }
-                        .alpha(if (invisible) 0f else 1f)
-                        .clickable(enabled = canTap) {
-                            if (vm.selectedTile == t && !vm.riichiMode || vm.riichiMode && vm.selectedTile == t) anim.myDiscardFrom = anim.handRects[i]
-                            vm.tapTile(t)
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    TileView(
-                        t, tw, labels = vm.labels,
-                        tint = if (t in doraKinds) Color(0xFFFFF1C4) else null,
-                        dim = acts.isNotEmpty() && !canTap,
-                        outline = when { selected -> Palette.Gold; i == recIndex -> Palette.Good; i == targetIndex -> Palette.Blue; else -> null },
-                    )
-                    if (grouped) {
-                        val gc = when { gkey < 0 -> Color.Transparent; gkey % 4 == 0 -> Palette.Good; gkey % 4 == 1 -> Palette.Blue; gkey % 4 == 2 -> Palette.Warn; else -> Palette.InkDim.copy(alpha = .4f) }
-                        Box(Modifier.padding(top = 2.dp).size(tw, 3.dp).background(gc))
-                    }
-                    val d = danger?.get(t)
-                    Box(Modifier.padding(top = 2.dp).size(tw * .7f, 4.dp).clip(RoundedCornerShape(2.dp))
-                        .background(if (d == null) Color.Transparent else dangerColor(d)))
-                    if (unseen != null) Text("×${unseen[t]}", color = if (unseen[t] == 0) Palette.Bad else Palette.InkDim, fontSize = 10.sp, lineHeight = 11.sp)
-                }
-            }
+        // The tiles in sections (one per group), each with its name underneath in grouped mode.
+        val sections = remember(order) {
+            val out = ArrayList<MutableList<Pair<Int, Int>>>()
+            // One section per kind (all triplets together, all pairs together...); the drawn tile on its own.
+            fun kind(k: Int) = if (k < 0) -1 else if (k % 8 == G_PAIR_DONE) G_PAIR else k % 8
+            for (e in order) if (out.isNotEmpty() && e.second >= 0 && out.last().last().second >= 0 && kind(out.last().last().second) == kind(e.second)) out.last().add(e) else out.add(mutableListOf(e))
+            out
         }
-        if (grouped) Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center) {
-            for ((label, color) in listOf("set" to Palette.Good, "pair" to Palette.Blue, "almost" to Palette.Warn, "loose" to Palette.InkDim)) {
-                Box(Modifier.padding(start = 8.dp, top = 5.dp).size(12.dp, 3.dp).background(color))
-                Text(" $label", color = Palette.InkDim, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
+            sections.forEachIndexed { si, sec ->
+                val gkey = sec[0].second
+                val isDrawnSec = hasDrawn && sec[0].first == hand.size - 1
+                if (isDrawnSec) Spacer(Modifier.width(tw * .3f)) else if (grouped && si > 0) Spacer(Modifier.width(tw * .25f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = if (grouped && gkey >= 0) Modifier.testTag("group-${groupName(gkey % 8)}") else Modifier) {
+                    Row {
+                        sec.forEachIndexed { j, (i, key) ->
+                            // a small gap between two groups of the same kind
+                            if (j > 0 && sec[j - 1].second != key) Spacer(Modifier.width(tw * .12f))
+                            val t = hand[i]
+                            val isDrawn = hasDrawn && i == hand.size - 1
+                            val selected = vm.selectedTile == t && allowed.isNotEmpty()
+                            val canTap = t in allowed
+                            val invisible = isDrawn && pending.hideDrawn[HUMAN]
+                            Column(
+                                Modifier.offset(y = if (selected) (-10).dp else 0.dp)
+                                    .onGloballyPositioned { c -> anim.handRects[i] = c.boundsInRoot() }
+                                    .alpha(if (invisible) 0f else 1f)
+                                    .clickable(enabled = canTap) {
+                                        if (vm.selectedTile == t && !vm.riichiMode || vm.riichiMode && vm.selectedTile == t) anim.myDiscardFrom = anim.handRects[i]
+                                        vm.tapTile(t)
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                TileView(
+                                    t, tw, labels = vm.labels,
+                                    tint = if (t in doraKinds) Color(0xFFFFF1C4) else null,
+                                    dim = acts.isNotEmpty() && !canTap,
+                                    outline = when { selected -> Palette.Gold; i == recIndex -> Palette.Good; i == targetIndex -> Palette.Blue; else -> null },
+                                )
+                                if (grouped) Box(Modifier.padding(top = 2.dp).size(tw, 3.dp).background(if (gkey < 0) Color.Transparent else groupColor(gkey % 8)))
+                                val d = danger?.get(t)
+                                Box(Modifier.padding(top = 2.dp).size(tw * .7f, 4.dp).clip(RoundedCornerShape(2.dp))
+                                    .background(if (d == null) Color.Transparent else dangerColor(d)))
+                                if (unseen != null) Text("×${unseen[t]}", color = if (unseen[t] == 0) Palette.Bad else Palette.InkDim, fontSize = 10.sp, lineHeight = 11.sp)
+                            }
+                        }
+                    }
+                    if (grouped) Text(
+                        if (gkey < 0) "new" else sec.map { it.second }.distinct().size.let { n -> if (n > 1) "$n ${groupName(gkey % 8)}s" else groupName(gkey % 8) },
+                        color = if (gkey < 0) Palette.Gold else groupColor(gkey % 8), fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         // 4 or more pairs and no calls: offer Seven Pairs as the goal.
@@ -648,6 +665,21 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
         }
         if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) HandWorthLine(vm, pl.score)
     }
+}
+
+private const val G_TRIPLET = 0
+private const val G_RUN = 1
+private const val G_PAIR = 2
+private const val G_PAIR_DONE = 3
+private const val G_ALMOST = 4
+private const val G_LOOSE = 5
+
+private fun groupName(type: Int) = when (type) { G_TRIPLET -> "triplet"; G_RUN -> "run"; G_PAIR, G_PAIR_DONE -> "pair"; G_ALMOST -> "almost"; else -> "loose" }
+private fun groupColor(type: Int) = when (type) {
+    G_TRIPLET, G_RUN, G_PAIR_DONE -> Palette.Good
+    G_PAIR -> Palette.Blue
+    G_ALMOST -> Palette.Warn
+    else -> Palette.InkDim.copy(alpha = .6f)
 }
 
 /** An opponent's hand, after you tapped their hidden tiles: their tiles at a readable size, and how close they are. */
