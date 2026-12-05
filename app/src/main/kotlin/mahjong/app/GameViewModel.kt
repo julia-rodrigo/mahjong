@@ -428,6 +428,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun setTutorCollapsedPref(v: Boolean) { tutorCollapsed = v; prefs.edit().putBoolean("tutorCollapsed", v).apply() }
     /** Hides the end-of-hand screen so the final table can be studied. */
     var peekTable by mutableStateOf(false)
+    /** The opponent whose hidden hand you tapped to look at, or -1. Cleared each new hand. */
+    var peekSeat by mutableIntStateOf(-1)
+    fun togglePeek(seat: Int) { peekSeat = if (peekSeat == seat) -1 else seat }
 
     /** Selected tab of the tutor panel: 0 move, 1 hand plan, 2 compare discards, 3 safety. */
     var tutorTab by mutableIntStateOf(0)
@@ -500,6 +503,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun openGlossary() { glossaryFrom = screen; screen = Screen.GLOSSARY }
 
     fun newGame() {
+        peekSeat = -1
         loop?.cancel()
         snapshots.clear()
         clearUndoFile()
@@ -1123,6 +1127,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         undoneLabel = null
         g.nextHand()
         unlocks = emptyList()
+        peekSeat = -1
         clearDeals()
         if (g.state.phase != Phase.GAME_END) markHandStart(g)
         peekTable = false

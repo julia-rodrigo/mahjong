@@ -5,6 +5,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -531,7 +533,13 @@ private fun SeatLabel(st: GameState, seat: Int, twoLine: Boolean, fs: TextUnit) 
 
 /** The whole table: wall, ponds, opponents' hands and called sets, seat labels and call-outs. */
 @Composable
-fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: TableAnimator, modifier: Modifier = Modifier, showAll: Boolean = false) {
+fun TableView(
+    game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: TableAnimator, modifier: Modifier = Modifier, showAll: Boolean = false,
+    /** The opponent whose hand you are peeking at (shown face up), or -1. */
+    peek: Int = -1,
+    /** Tap on an opponent's hidden tiles. */
+    onPeek: ((Int) -> Unit)? = null,
+) {
     val st = game.state
     val pending = pendingFor(st, anim.shown)
     Box(modifier.size(g.width.dp, g.height.dp).clip(RoundedCornerShape(14.dp)).background(Palette.Table)) {
@@ -594,15 +602,32 @@ fun TableView(game: Game, v: Int, g: TableGeometry, labels: Boolean, anim: Table
             // In study mode their hidden tiles are shown face up, in the owner's left-to-right order.
             val concealedKinds = (if (hasDrawn) pl.hand.dropLast(1) else pl.hand).sorted()
             var hi = 0
-            for (item in g.strip(seat, conc, hasDrawn, pl.melds)) {
+            val open = showAll || seat == peek
+            val items = g.strip(seat, conc, hasDrawn, pl.melds)
+            for (item in items) {
                 if (item.role == ItemRole.DRAWN && pending.hideDrawn[seat]) continue
                 if (item.role == ItemRole.MELD && isMeldHidden(pending, seat, item.meldIndex)) continue
                 when {
-                    showAll && item.role == ItemRole.HAND -> PlacedTile(concealedKinds.getOrElse(hi++) { 0 }, item.at, labels)
-                    showAll && item.role == ItemRole.DRAWN -> PlacedTile(pl.drawn, item.at, labels, outline = Palette.Gold)
+                    open && item.role == ItemRole.HAND -> PlacedTile(concealedKinds.getOrElse(hi++) { 0 }, item.at, labels, outline = if (seat == peek && !showAll) Palette.Blue else null)
+                    open && item.role == ItemRole.DRAWN -> PlacedTile(pl.drawn, item.at, labels, outline = Palette.Gold)
                     else -> PlacedTile(item.kind, item.at, labels, faceDown = item.faceDown)
                 }
             }
+        }
+        // Tap an opponent's hidden tiles to peek at them (a bit wider than the tiles, so it's easy to hit).
+        if (onPeek != null) for (seat in 1..3) {
+            if (!st.isActive(seat)) continue
+            val pl = st.players[seat]
+            val hasDrawn = pl.drawn >= 0
+            val boxes = g.strip(seat, pl.hand.size - (if (hasDrawn) 1 else 0), hasDrawn, pl.melds).filter { it.role != ItemRole.MELD }.map { it.at.box }
+            if (boxes.isEmpty()) continue
+            val pad = g.t * .35f
+            val x = boxes.minOf { it.x } - pad; val y = boxes.minOf { it.y } - pad
+            val w = boxes.maxOf { it.x + it.w } - x + pad; val h = boxes.maxOf { it.y + it.h } - y + pad
+            Box(
+                Modifier.offset(x.coerceAtLeast(0f).dp, y.coerceAtLeast(0f).dp).size(w.dp, h.dp).clip(RoundedCornerShape(6.dp))
+                    .clickable { onPeek(seat) }.testTag("peek-$seat"),
+            )
         }
         // call-outs ("Pon!", "Riichi!", "Ron!")
         for (c in anim.callouts) androidx.compose.runtime.key(c.id) { CalloutBubble(c, g, anim) }

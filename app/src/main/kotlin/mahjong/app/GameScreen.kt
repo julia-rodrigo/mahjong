@@ -63,6 +63,7 @@ import mahjong.engine.GameState
 import mahjong.engine.Glossary
 import mahjong.engine.HandPlan
 import mahjong.engine.Phase
+import mahjong.engine.Shanten
 import mahjong.engine.Tiles
 import mahjong.engine.Tutor
 import mahjong.engine.Verdict
@@ -114,8 +115,10 @@ fun GameScreen(vm: GameViewModel) {
             // With the hints folded away, the spare height is shared around the table.
             Box(Modifier.fillMaxWidth().then(if (vm.tutorCollapsed) Modifier.weight(1f) else Modifier), contentAlignment = Alignment.Center) {
                 key(v, anim.shown) {
-                    TableView(g, v, geo, vm.labels, anim, Modifier.onGloballyPositioned { anim.tableOrigin = it.positionInRoot() }, showAll = vm.showAll)
+                    TableView(g, v, geo, vm.labels, anim, Modifier.onGloballyPositioned { anim.tableOrigin = it.positionInRoot() }, showAll = vm.showAll,
+                        peek = vm.peekSeat, onPeek = vm::togglePeek)
                 }
+                if (vm.peekSeat in 1..3) key(v) { PeekCard(vm, g, vm.peekSeat, minOf(handTile * .8f, 30f).dp) }
             }
             key(v, anim.shown) {
                 MyMelds(vm, g, meldTile.dp, anim)
@@ -644,6 +647,47 @@ private fun MyHand(vm: GameViewModel, g: Game, tileW: Dp, shown: Advice?, anim: 
                     .clickable { wayIndex = (wayIndex + 1) % ways.size }.padding(horizontal = 10.dp, vertical = 4.dp))
         }
         if (vm.tutorLevel != TutorLevel.OFF && vm.showWorth) HandWorthLine(vm, pl.score)
+    }
+}
+
+/** An opponent's hand, after you tapped their hidden tiles: their tiles at a readable size, and how close they are. */
+@Composable
+private fun PeekCard(vm: GameViewModel, g: Game, seat: Int, tile: Dp) {
+    val st = g.state
+    val pl = st.players[seat]
+    val hasDrawn = pl.drawn >= 0
+    val concealed = (if (hasDrawn) pl.hand.dropLast(1) else pl.hand).sorted()
+    val status = remember(st.events.size, seat) {
+        runCatching {
+            val counts = Tiles.counts(concealed)
+            val sh = Shanten.shanten(counts, pl.melds.size)
+            when {
+                sh < 0 -> "Their hand is complete."
+                sh == 0 -> {
+                    val unseen = Analysis.unseen(st, HUMAN)
+                    val waits = Shanten.waits(counts, pl.melds.size)
+                    "Ready! Waiting on " + waits.joinToString(", ") { "${Tiles.name(it)} (${maxOf(0, unseen[it])} left)" } +
+                        ". Don't discard these, or they can call Ron on you."
+                }
+                else -> "$sh tile${if (sh == 1) "" else "s"} from ready."
+            }
+        }.getOrDefault("")
+    }
+    Column(
+        Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel.copy(alpha = .97f))
+            .border(2.dp, Palette.Blue, RoundedCornerShape(12.dp)).clickable { vm.togglePeek(seat) }.padding(10.dp).testTag("peek-card"),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("👁 ${PLAYER_NAMES[seat]}'s hand" + if (pl.riichi) "  · RIICHI" else "", color = Palette.Blue, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("✕", color = Palette.InkDim, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+            for (t in concealed) TileView(t, tile, labels = vm.labels)
+            if (hasDrawn) { Spacer(Modifier.width(tile * .3f)); TileView(pl.drawn, tile, labels = vm.labels, outline = Palette.Gold) }
+        }
+        if (pl.melds.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { for (m in pl.melds) MeldView(m, seat, tile * .85f, vm.labels, Modifier.padding(end = 4.dp)) }
+        if (status.isNotEmpty()) Text(status, color = if (status.startsWith("Ready")) Palette.Warn else Palette.Ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 6.dp))
+        Text("Study peek: in a real game their tiles stay hidden. Tap here or their tiles again to hide.", color = Palette.InkDim, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

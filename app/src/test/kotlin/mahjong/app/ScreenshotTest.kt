@@ -728,6 +728,17 @@ class ScreenshotTest {
         rule.onNodeWithTag("level-chip").assertExists()
         rule.onAllNodesWithText("Auto ▶").assertCountEquals(0)
         shot("94-top-bar")
+        // tap an opponent's hidden tiles: their hand turns face up, with a card to read it
+        rule.onNodeWithTag("peek-1").performClick()
+        rule.waitForIdle()
+        assertEquals(1, vm.peekSeat)
+        rule.onNodeWithTag("peek-card").assertExists()
+        rule.onNodeWithText("Aki (right)'s hand", substring = true, useUnmergedTree = true).assertExists()
+        shot("101-peek-opponent")
+        rule.onNodeWithTag("peek-card").performClick()
+        rule.waitForIdle()
+        assertEquals(-1, vm.peekSeat)
+        rule.onNodeWithTag("peek-card").assertDoesNotExist()
         // one tap per level: full → hints → off
         val before = vm.tutorLevel
         rule.onNodeWithTag("level-chip").performClick()
